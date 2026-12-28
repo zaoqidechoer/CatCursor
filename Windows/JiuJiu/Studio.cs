@@ -19,7 +19,6 @@ sealed class Studio {
     Forms.NotifyIcon tray;
     Forms.ToolStripItem pause;
     bool paused,refreshing,quitting;
-    readonly DispatcherTimer timer=new DispatcherTimer();
     readonly Stopwatch clock=Stopwatch.StartNew();
     string preview="sit";
     readonly string[] commands={"Sit","Run","Paw","Sleep"};
@@ -73,13 +72,12 @@ sealed class Studio {
         Find<Button>("Apply").Click+=delegate{Apply();};
         Editor.Closing+=delegate(object s,System.ComponentModel.CancelEventArgs args){
             if(tray!=null&&!quitting){
-                args.Cancel=true;Editor.Hide();timer.Stop();
+                args.Cancel=true;Editor.Hide();CompositionTarget.Rendering-=Animate;
                 Cat=Coat.Read(profile);Atlas.Reset(Cat);pet.Pause(paused);
             }
         };
-        Editor.Closed+=delegate{timer.Stop();};
-        timer.Interval=TimeSpan.FromMilliseconds(42);
-        timer.Tick+=delegate{Render();};
+        Editor.Closed+=delegate{CompositionTarget.Rendering-=Animate;};
+
         Refresh();Play(0);
     }
     void Browse() {
@@ -150,15 +148,17 @@ sealed class Studio {
             b.Foreground=i==index?Brushes.White:Brush("#284339");
         }
         Render();
-        if(index==0)timer.Stop();else timer.Start();
+        CompositionTarget.Rendering-=Animate;
+        if(index!=0)CompositionTarget.Rendering+=Animate;
     }
+    void Animate(object sender,EventArgs e) { Render(); }
     void Render() {
         double t=clock.Elapsed.TotalSeconds;
         double phase=preview=="sit"?1:preview=="sleep"?t/3.6%1:preview=="run"?t*1.8%1:Math.Min(1,t%1.2*1.7);
         Point offset;
         var bmp=Atlas.Draw(preview,preview=="run"?-1.2:0,phase,out offset);
         var img=Find<Image>("Pet");
-        double k=preview=="run"?.83:preview=="pawLeft"?.88:1.04;
+        double k=(preview=="run"?.83:preview=="pawLeft"?.88:1.04)*2.5/Atlas.Scale;
         img.Source=bmp;img.Width=bmp.PixelWidth*k;img.Height=bmp.PixelHeight*k;
         Canvas.SetLeft(img,179+offset.X*k);Canvas.SetTop(img,296+offset.Y*k);
     }
@@ -171,7 +171,7 @@ sealed class Studio {
             Directory.CreateDirectory(Path.GetDirectoryName(profile));
             File.WriteAllLines(profile,Cat.Lines());
         } catch(Exception) {Hint("设置无法保存，请检查当前账户的本地文件夹权限。");return;}
-        timer.Stop();Editor.Hide();
+        CompositionTarget.Rendering-=Animate;Editor.Hide();
         Photo=null;Find<Image>("Picture").Source=null;
         if(tray==null) {
             var menu=new Forms.ContextMenuStrip();
@@ -199,6 +199,7 @@ sealed class Studio {
     public string Profile {get{return profile;}}
     [STAThread] public static int Main(string[] args) {
         var app=new Application();
+        if(args.Length>0&&args[0]=="--benchmark")return Benchmark.Run(app);
         if(args.Length>0&&args[0]=="--test")return Checks.Run(args);
         bool first;
         using(var mutex=new System.Threading.Mutex(true,"Local\\CatCursor.JiuJiu",out first)){

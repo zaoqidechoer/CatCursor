@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
@@ -118,8 +117,8 @@ sealed class Photo {
 }
 
 sealed class Atlas {
-    sealed class Frame {
-        public int X,Y,W,H;
+    public sealed class Frame {
+        public int X,Y,W,H,Length;
         public long Offset;
     }
     sealed class Clip {
@@ -130,75 +129,95 @@ sealed class Atlas {
     readonly Dictionary<string,Clip> clips=new Dictionary<string,Clip>();
     readonly Dictionary<Frame,BitmapSource> cache=new Dictionary<Frame,BitmapSource>();
     readonly Queue<Frame> fifo=new Queue<Frame>();
-    Color[] paint;
-    public int Count;
+    readonly byte[] recipes;
+    readonly uint[] palette;
+    readonly byte[] packets;
+    readonly uint[] pixels;
+    Frame last;
+    public readonly int Count,Scale;
     public Atlas(Coat c) {
-        Reset(c);
         var r=new BinaryReader(data);
-        int total=r.ReadInt32();
+        if(r.ReadInt32()!=2)throw new InvalidDataException("Rebuild the animation atlas");
+        Scale=r.ReadInt32();
+        palette=new uint[r.ReadInt32()+1];
+        recipes=r.ReadBytes((palette.Length-1)*10);
+        Reset(c);
+        int total=r.ReadInt32(),maxBytes=0,maxPixels=0;
         for(int i=0;i<total;i++){
             int length=r.ReadInt32();
             var clip=new Clip{Directions=r.ReadInt32(),Count=r.ReadInt32()};
             var key=System.Text.Encoding.ASCII.GetString(r.ReadBytes(length));
             clip.Frames=new Frame[clip.Directions*clip.Count];
             for(int j=0;j<clip.Frames.Length;j++) {
-                var frame=new Frame{X=r.ReadInt32(),Y=r.ReadInt32(),W=r.ReadInt32(),H=r.ReadInt32()};
-                int bytes=r.ReadInt32();frame.Offset=data.Position;
-                data.Position+=bytes;clip.Frames[j]=frame;Count++;
+                var frame=new Frame{X=r.ReadInt32(),Y=r.ReadInt32(),W=r.ReadInt32(),H=r.ReadInt32(),Length=r.ReadInt32()};
+                frame.Offset=data.Position;
+                data.Position+=frame.Length;clip.Frames[j]=frame;Count++;
+                maxBytes=Math.Max(maxBytes,frame.Length);
+                maxPixels=Math.Max(maxPixels,frame.W*frame.H);
             }
             clips.Add(key,clip);
         }
         if(data.Position!=data.Length)throw new InvalidDataException();
+        packets=new byte[maxBytes];pixels=new uint[maxPixels];
     }
-    public void Reset(Coat c) {paint=c.Pigments();cache.Clear();fifo.Clear();}
-    byte[] raw=new byte[0];
-    BitmapSource Tint(Frame f) {
-        int bytes=f.W*f.H*10;
-        if(raw.Length<bytes)raw=new byte[bytes+65536];
-        data.Position=f.Offset;
-        using(var zip=new GZipStream(data,CompressionMode.Decompress,true)){
-            int done=0;
-            while(done<bytes) {
-                int n=zip.Read(raw,done,bytes-done);
-                if(n==0)throw new InvalidDataException();
-                done+=n;
-            }
-        }
-        var output=new byte[f.W*f.H*4];
-        for(int i=0,k=0;i<bytes;i+=10,k+=4) {
-            int alpha=raw[i+3];if(alpha==0)continue;
-            int r=raw[i]*255,g=raw[i+1]*255,b=raw[i+2]*255;
+    public void Reset(Coat c) {
+        var paint=c.Pigments();
+        for(int i=0,k=1;i<recipes.Length;i+=10,k++){
+            int a=recipes[i+3],r=recipes[i]*255,g=recipes[i+1]*255,b=recipes[i+2]*255;
             for(int j=0;j<6;j++){
-                int amount=raw[i+4+j];
-                if(amount==0)continue;
-                Color p=paint[j];r+=p.R*amount;g+=p.G*amount;b+=p.B*amount;
+                int w=recipes[i+4+j];r+=paint[j].R*w;g+=paint[j].G*w;b+=paint[j].B*w;
             }
-            output[k]=(byte)Math.Min(alpha,b/255);
-            output[k+1]=(byte)Math.Min(alpha,g/255);
-            output[k+2]=(byte)Math.Min(alpha,r/255);
-            output[k+3]=(byte)alpha;
+            palette[k]=(uint)(a<<24|Math.Min(a,r/255)<<16|Math.Min(a,g/255)<<8|Math.Min(a,b/255));
         }
-        var bmp=BitmapSource.Create(f.W,f.H,96,96,PixelFormats.Pbgra32,null,output,f.W*4);
-        bmp.Freeze();
-        return bmp;
+        last=null;cache.Clear();fifo.Clear();
+    }
+    // Returned pixels belong to the atlas until the next decode. No GZip,
+    // WPF object construction or per-pixel tint computation in the hot path.
+    public uint[] Decode(Frame frame) {
+        if(last==frame)return pixels;
+        data.Position=frame.Offset;
+        if(data.Read(packets,0,frame.Length)!=frame.Length)throw new EndOfStreamException();
+        int i=0,k=0;
+        while(i<frame.Length){
+            int tag=packets[i++],end=k+(tag&127);
+            if(tag>=128){
+                uint pixel=palette[packets[i]|packets[i+1]<<8];i+=2;
+                while(k<end)pixels[k++]=pixel;
+            }else{
+                while(k<end){pixels[k++]=palette[packets[i]|packets[i+1]<<8];i+=2;}
+            }
+        }
+        if(k!=frame.W*frame.H||i!=frame.Length)throw new InvalidDataException();
+        last=frame;
+        return pixels;
     }
     public bool Validate() {
-        foreach(var group in clips.Values)foreach(var f in group.Frames){
-            var source=Tint(f);
-            if(source.PixelWidth<=0||source.PixelHeight<=0)return false;
+        foreach(var clip in clips.Values)foreach(var f in clip.Frames){
+            var rgba=Decode(f);
+            bool opaque=false;
+            for(int i=0;i<f.W*f.H;i++){
+                uint p=rgba[i],a=p>>24;
+                if((p&255)>a||((p>>8)&255)>a||((p>>16)&255)>a)return false;
+                if(a==255)opaque=true;
+            }
+            if(!opaque)return false;
         }
         return true;
     }
-    public BitmapSource Draw(string action,double angle,double progress,out Point origin) {
+    public Frame Select(string action,double angle,double progress) {
         Clip clip=clips[action];
         int dir=(int)Math.Round(angle*clip.Directions/(2*Math.PI));
         dir=((dir%clip.Directions)+clip.Directions)%clip.Directions;
         int index=Math.Max(0,Math.Min(clip.Count-1,(int)(progress*clip.Count)));
-        var frame=clip.Frames[dir*clip.Count+index];
+        return clip.Frames[dir*clip.Count+index];
+    }
+    public BitmapSource Draw(string action,double angle,double progress,out Point origin) {
+        var frame=Select(action,angle,progress);
         origin=new Point(frame.X,frame.Y);
         BitmapSource bmp;
         if(!cache.TryGetValue(frame,out bmp)) {
-            bmp=Tint(frame);
+            bmp=BitmapSource.Create(frame.W,frame.H,96,96,PixelFormats.Pbgra32,null,Decode(frame),frame.W*4);
+            bmp.Freeze();
             if(fifo.Count>=56)cache.Remove(fifo.Dequeue());
             cache[frame]=bmp;fifo.Enqueue(frame);
         }

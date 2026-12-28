@@ -15,6 +15,12 @@
 
 酒酒的默认花色综合了两张参考照片并做了人工调整。另选照片时，算法根据画面中部的颜色和亮度估算花色，适合橘白、纯色、虎斑等简单图案。它不会自动定位猫的身体各部位，也不能逐块重建复杂斑点。背光、杂色背景或眼睛太小时建议手动校色。各白毛开关会根据白毛总量一起初始化。只保留一份最近保存的造型。桌面模式聚焦跟随、拍爪和休息，不包含激光指针和推球。极短的点击可能被跳过。
 
+## 动画与测速
+
+桌面版按启动时主显示器的刷新率调度，目标范围为 60 到 240 Hz。鼠标在副屏上时仍按主屏上限调度。窗口通过 Win32 同步提交像素和位置。移动帧率、猫爪姿势的变化速度以及显示器实际显示的帧数是三个不同的指标。走跑使用 40 个方向，走路每周期 48 帧，跑步每周期 40 帧。停下后约 1.1 秒开始坐下，约 2.3 秒继续趴下，约 4.4 秒进入睡眠。
+
+在可写文件夹中运行 `.\JiuJiu.exe --benchmark | Out-Host` 可测试实际桌宠窗口。程序以默认大小模拟往返运动，不改变系统指针。首秒预热，随后统计 10 秒，在当前目录写入 timing.txt。fps 是程序完成更新的速率，interval 是更新间隔，work 是每次更新耗时，p95 表示 95% 的样本不超过该值。结果不包含显示器扫描和桌面合成后的实际呈现时间。
+
 ## 构建和测试
 
 在项目根目录用 PowerShell 执行，完整构建需要 Node.js、npm 以及 .NET Framework 4.8。构建脚本使用 Windows 自带的 64 位 C# 编译器，以及 Windows/native/package-lock.json 锁定的 Canvas 依赖。
@@ -24,10 +30,10 @@
 .\Windows\JiuJiu\test.ps1
 ```
 
-仅修改 C# 或 XAML 时可用 `build.ps1 -Quick` 复用动画数据。测试程序会短暂打开测试窗口和托盘图标，使用临时偏好文件，结束后自动关闭。可选传入两张橘白猫测试照片的绝对路径。测试会在 dist 生成 tests.txt、editor.png 和 preview.png。使用 `--movie` 可以导出模拟指针轨迹的逐帧画面到 dist/movie。
+仅修改 C# 或 XAML 时可用 `build.ps1 -Quick` 复用动画数据。测试程序会短暂打开测试窗口和托盘图标，使用临时偏好文件，结束后自动关闭。可选传入两张橘白猫测试照片的绝对路径。测试会在 dist 生成 tests.txt、editor.png 和 preview.png。使用 `--test --movie` 可以导出模拟指针轨迹的逐帧画面到 dist/movie。
 
 - bake.cjs 使用原版 Resources/cat.js 计算动作、投影和遮挡。把每帧拆成固定颜色和六个可染色区域，压缩后嵌入程序。
 - Coat.cs 负责照片取色、设置和按需着色。桌宠与预览使用同一套帧数据。
-- DesktopPet.cs 管理跟随和透明窗口。Studio.cs 和 Editor.xaml 管理编辑器与托盘。Checks.cs 提供测试。
+- DesktopPet.cs 管理动作和高精度定时器。PetSurface.cs 负责透明窗口和缩放。Studio.cs 和 Editor.xaml 管理编辑器与托盘。Checks.cs 提供测试。
 
 原作 https://github.com/SpaceX-Vision/CatCursor ，基于 f493f46。沿用 MIT 许可证，见 LICENSE。
