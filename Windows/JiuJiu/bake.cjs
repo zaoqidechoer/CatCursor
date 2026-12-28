@@ -138,25 +138,15 @@ function ints(...values) {
     values.forEach((v,i)=>buf.writeInt32LE(v,i*4));
     return buf;
 }
-const groups=[
-    ['idle',40,12],['walk',40,48],['run',40,40],['pawLeft',20,30],['pawRight',20,30],
-    ['sit',1,48],['lieDown',1,144],['sleep',1,48],['wake',1,36],['roll',1,48]
-];
-const frames=[ints(groups.length)];
-for (const [name,dirs,count] of groups) {
-    frames.push(ints(name.length,dirs,count),Buffer.from(name));
-    const c=CatClips.clips[name];
-    for (let d=0;d<dirs;d++)for(let f=0;f<count;f++){
-        const angle=dirs===1?-Math.PI/10:tau*d/dirs;
-        const t=f/(c.loop?count:count-1);
-        // Bridge the sleeping pose to standing without compressing the
-        // original 2.8 s stretch and head shake into a fraction of a second.
-        const pose=name==='wake'?CatPose.lerp(CatClips.clips.sleep.pose(0,angle),
-            CatClips.clips.idle.pose(0,angle),t*t*(3-2*t)):c.pose(t,angle);
-        pose.root.yaw+=angle;
-        if(name==='sleep')pose.fx.phase=t;
-        frames.push(...encode(pose));
-    }
-    console.log(name,dirs*count,recipes.length);
-}
-fs.writeFileSync('../../dist/jiujiu.bin',Buffer.concat([ints(2,scale,recipes.length),...recipes,...frames]));
+// The original native baker owns the action list, poses, yaw and timing.
+// A frame index means exactly the same thing for all three cats.
+const frames=[];
+let groups=0;
+exports.begin=(key,dirs,count)=>{
+    groups++;
+    frames.push(ints(key.length,dirs,count),Buffer.from(key));
+};
+exports.capture=pose=>frames.push(...encode(pose));
+exports.save=filename=>{
+    fs.writeFileSync(filename,Buffer.concat([ints(2,scale,recipes.length),...recipes,ints(groups),...frames]));
+};

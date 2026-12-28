@@ -15,10 +15,8 @@ sealed class Studio {
     public Coat Cat;
     public Atlas Atlas;
     public Photo Photo;
-    DesktopPet pet;
-    Forms.NotifyIcon tray;
-    Forms.ToolStripItem pause;
-    bool paused,refreshing,quitting;
+    bool refreshing;
+    public bool Saved {get; private set;}
     readonly Stopwatch clock=Stopwatch.StartNew();
     string preview="sit";
     readonly string[] commands={"Sit","Run","Paw","Sleep"};
@@ -70,12 +68,6 @@ sealed class Studio {
             Cat=new Coat{Name=Cat.Name,Size=Cat.Size};Photo=null;selected=0;Refresh();Play(0);
         };
         Find<Button>("Apply").Click+=delegate{Apply();};
-        Editor.Closing+=delegate(object s,System.ComponentModel.CancelEventArgs args){
-            if(tray!=null&&!quitting){
-                args.Cancel=true;Editor.Hide();CompositionTarget.Rendering-=Animate;
-                Cat=Coat.Read(profile);Atlas.Reset(Cat);pet.Pause(paused);
-            }
-        };
         Editor.Closed+=delegate{CompositionTarget.Rendering-=Animate;};
 
         Refresh();Play(0);
@@ -154,16 +146,15 @@ sealed class Studio {
     void Animate(object sender,EventArgs e) { Render(); }
     void Render() {
         double t=clock.Elapsed.TotalSeconds;
-        double phase=preview=="sit"?1:preview=="sleep"?t/3.6%1:preview=="run"?t*1.8%1:Math.Min(1,t%1.2*1.7);
+        double phase=preview=="sit"?0:preview=="sleep"?t/3.6%1:preview=="run"?t*2.27%1:Math.Min(1,(t%1.2)/.42);
         Point offset;
-        var bmp=Atlas.Draw(preview,preview=="run"?-1.2:0,phase,out offset);
+        var bmp=Atlas.Draw(preview,preview=="run"?-Math.PI/2:-Math.PI/4,phase,out offset);
         var img=Find<Image>("Pet");
         double k=(preview=="run"?.83:preview=="pawLeft"?.88:1.04)*2.5/Atlas.Scale;
         img.Source=bmp;img.Width=bmp.PixelWidth*k;img.Height=bmp.PixelHeight*k;
         Canvas.SetLeft(img,179+offset.X*k);Canvas.SetTop(img,296+offset.Y*k);
     }
     public void Edit() {
-        if(pet!=null)pet.Pause(true);
         Refresh();Play(0);Editor.Show();Editor.WindowState=WindowState.Normal;Editor.Activate();
     }
     void Apply() {
@@ -171,44 +162,31 @@ sealed class Studio {
             Directory.CreateDirectory(Path.GetDirectoryName(profile));
             File.WriteAllLines(profile,Cat.Lines());
         } catch(Exception) {Hint("设置无法保存，请检查当前账户的本地文件夹权限。");return;}
-        CompositionTarget.Rendering-=Animate;Editor.Hide();
-        Photo=null;Find<Image>("Picture").Source=null;
-        if(tray==null) {
-            var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("编辑我的猫",null,delegate{Edit();});
-            pause=menu.Items.Add("暂停跟随",null,delegate{
-                TogglePause();
-            });
-            menu.Items.Add("退出",null,delegate{
-                Quit();
-            });
-            tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),ContextMenuStrip=menu};
-            tray.DoubleClick+=delegate{Edit();};
-        }
-        tray.Text=Cat.Name+" · 双击编辑，右键暂停或退出";tray.Visible=true;
-        if(pet!=null)pet.Dispose();
-        pet=new DesktopPet(Atlas,Cat);paused=false;pause.Text="暂停跟随";pet.Pause(false);
+        Saved=true;Editor.Close();
     }
-    public void TogglePause() {
-        paused=!paused;pause.Text=paused?"继续跟随":"暂停跟随";pet.Pause(paused||Editor.IsVisible);
-    }
-    public void Quit(){
-        quitting=true;tray.Visible=false;tray.Dispose();pet.Dispose();Editor.Close();
-    }
-    public bool Following {get{return pet!=null && pet.ClickThrough && !paused && !Editor.IsVisible;}}
     public string Profile {get{return profile;}}
     [STAThread] public static int Main(string[] args) {
         var app=new Application();
-        if(args.Length>0&&args[0]=="--benchmark")return Benchmark.Run(app);
         if(args.Length>0&&args[0]=="--test")return Checks.Run(args);
-        bool first;
-        using(var mutex=new System.Threading.Mutex(true,"Local\\CatCursor.JiuJiu",out first)){
-            if(!first){MessageBox.Show("猫咪已经在运行，双击任务栏托盘里的猫咪即可打开设置。");return 0;}
+        bool child=args.Length>0&&args[0]=="--edit";
+        if(!child){
+            System.Threading.Mutex existing;
+            if(System.Threading.Mutex.TryOpenExisting("Local\\CatCursor.Windows",out existing)){
+                existing.Dispose();
+                MessageBox.Show("请右键酒酒的托盘图标，选择「编辑照片和花色」。如果正在运行原版，请先退出原版。");
+                return 0;
+            }
+        }
+        try {
             var studio=new Studio(false);
-            app.ShutdownMode=ShutdownMode.OnMainWindowClose;
-            app.MainWindow=studio.Editor;
-            studio.Edit();
-            return app.Run();
+            studio.Edit();app.Run();
+            if(!studio.Saved)return 0;
+            if(child)return 10;
+            Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe"),"--photo");
+            return 0;
+        }catch(Exception){
+            MessageBox.Show("请解压完整的酒酒程序包，确保 JiuJiu.Settings.exe 与 JiuJiu.exe 位于同一文件夹。");
+            return 1;
         }
     }
 }

@@ -103,10 +103,10 @@
   </Grid>
   <Grid Grid.Row="2" Margin="0,22,0,0">
    <StackPanel VerticalAlignment="Center">
-    <TextBlock Text="保留系统箭头，猫咪不会挡住点击。" FontWeight="SemiBold"/>
-    <TextBlock Text="双击托盘猫咪可重新设置，右键可暂停或退出。" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+    <TextBlock Text="红点就是点击位置，按住左键拖动可以推毛线球。" FontWeight="SemiBold"/>
+    <TextBlock Text="双击托盘图标可暂停或继续，右键可编辑花色或退出。" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
    </StackPanel>
-   <Button Name="Apply" Content="保存并放到桌面  →" Background="#245846" Foreground="White" BorderThickness="0" FontSize="16" FontWeight="Bold" Width="214" HorizontalAlignment="Right"/>
+   <Button Name="Apply" Content="保存并应用  →" Background="#245846" Foreground="White" BorderThickness="0" FontSize="16" FontWeight="Bold" Width="214" HorizontalAlignment="Right"/>
   </Grid>
  </Grid>
 </Window>

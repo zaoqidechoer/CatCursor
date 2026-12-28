@@ -136,15 +136,26 @@ struct App {
     POINT down{};
     double fps=0;
     std::wstring prefs;
+#ifdef JIUJIU
+    #include "photo_app.inl"
+#endif
     void settings(bool save){
         if(save){
             std::ofstream file(prefs.c_str());
+#ifdef JIUJIU
+            if(pet.atlas.photo.selected){file<<"photo\n"<<pet.size<<"\n";return;}
+#endif
             file<<(pet.orange?"orange":"black")<<"\n"<<pet.size<<"\n";
         }else{
             std::ifstream file(prefs.c_str());
             std::string coat;int s;
             if(file>>coat>>s){
+#ifdef JIUJIU
+                useCoat(coat=="photo",coat=="orange");
+                if(s>=55&&s<=155)pet.size=s;
+#else
                 pet.orange=coat=="orange";
+#endif
                 if(s==55||s==78||s==116)pet.size=s;
             }
         }
@@ -165,7 +176,14 @@ struct App {
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
             AppendMenu(m,MF_STRING|(on?MF_CHECKED:0),id,name);
         };
-        add(1,L"黑猫",!pet.orange);add(2,L"橘猫",pet.orange);
+#ifdef JIUJIU
+        add(5,custom.name.c_str(),pet.atlas.photo.selected);
+        add(6,L"编辑照片和花色…");
+        add(1,L"黑猫",!pet.orange&&!pet.atlas.photo.selected);
+#else
+        add(1,L"黑猫",!pet.orange);
+#endif
+        add(2,L"橘猫",pet.orange);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
         add(55,L"小",pet.size==55);add(78,L"中",pet.size==78);add(116,L"大",pet.size==116);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
@@ -175,7 +193,13 @@ struct App {
         DestroyMenu(m);PostMessage(control,WM_NULL,0,0);
         if(id==3)pause();
         if(id==4)quit=true;
+#ifdef JIUJIU
+        if(id==5)reloadPhoto();
+        if(id==6)editPhoto();
+        if(id==1||id==2)useCoat(false,id==2);
+#else
         if(id==1||id==2)pet.orange=id==2;
+#endif
         if(id==55||id==78||id==116)pet.size=id;
         if(id)settings(true);
         dirty=true;
@@ -204,6 +228,9 @@ struct App {
     static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         auto self=reinterpret_cast<App*>(GetWindowLongPtr(w,GWLP_USERDATA));
         if(self)try{
+#ifdef JIUJIU
+            if(msg==WM_TIMER&&wp==1)self->editorTick();
+#endif
             if(msg==WM_INPUT)self->input(reinterpret_cast<HRAWINPUT>(lp));
             if(msg==WM_DISPLAYCHANGE || (msg==WM_DPICHANGED && w==self->control))
                 self->pet.screen=nullptr;
@@ -236,7 +263,13 @@ struct App {
         check(timer!=nullptr);
         wchar_t folder[MAX_PATH]{};
         GetEnvironmentVariable(L"LOCALAPPDATA",folder,MAX_PATH);
+#ifdef JIUJIU
+        prefs=std::wstring(folder)+L"\\CatCursor.JiuJiu";
+        coatPath=prefs+L"\\coat.txt";
+        reloadPhoto();
+#else
         prefs=std::wstring(folder)+L"\\CatCursor";
+#endif
         CreateDirectory(prefs.c_str(),nullptr);prefs+=L"\\preferences.txt";
         settings(false);
         if(benchmark)return;
@@ -250,6 +283,9 @@ struct App {
         check(Shell_NotifyIcon(NIM_ADD,&tray)!=FALSE);
     }
     ~App(){
+#ifdef JIUJIU
+        if(editor)CloseHandle(editor);
+#endif
         laser.set(0);
         if(tray.hWnd)Shell_NotifyIcon(NIM_DELETE,&tray);
         if(timer)CloseHandle(timer);
@@ -317,17 +353,32 @@ struct App {
     }
 };
 
+#ifdef JIUJIU
+#include "photo_tests.inl"
+#endif
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
     if(!wcsncmp(args,L"--guard ",8))return guardMain(args);
     if(!wcscmp(args,L"--restore"))return restoreScheme()?0:1;
+#ifdef JIUJIU
+    if(!wcscmp(args,L"--self-test"))return photoTests();
+#endif
     HANDLE single=CreateMutex(nullptr,FALSE,L"Local\\CatCursor.Windows");
-    if(!single||GetLastError()==ERROR_ALREADY_EXISTS)return 2;
+    if(!single||GetLastError()==ERROR_ALREADY_EXISTS){
+#ifdef JIUJIU
+        if(!*args)MessageBox(nullptr,L"猫猫光标已在运行。请先从托盘退出原版，再启动酒酒。",L"酒酒",MB_ICONINFORMATION);
+#endif
+        return 2;
+    }
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
     int code=0;
     try{
         App app;
         app.benchmark=!wcscmp(args,L"--benchmark");
-        app.init(instance);app.run();
+        app.init(instance);
+#ifdef JIUJIU
+        if(!wcscmp(args,L"--photo")){app.reloadPhoto();app.settings(true);}
+#endif
+        app.run();
     }catch(...){
         code=1;
         if(!*args)MessageBox(nullptr,L"猫猫光标运行失败，已尝试恢复系统指针。",L"猫猫光标",MB_ICONERROR);

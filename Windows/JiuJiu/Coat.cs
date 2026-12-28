@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -125,7 +125,28 @@ sealed class Atlas {
         public int Directions,Count;
         public Frame[] Frames;
     }
-    readonly Stream data=Assembly.GetExecutingAssembly().GetManifestResourceStream("atlas");
+    // Read the photo frames from the native executable as data only.
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
+    [DllImport("kernel32.dll")] static extern IntPtr FindResource(IntPtr module, IntPtr id,IntPtr type);
+    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
+    [DllImport("kernel32.dll")] static extern int SizeofResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+    static Stream ReadFrames() {
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe");
+        var module=LoadLibraryEx(path,IntPtr.Zero,2);
+        if(module==IntPtr.Zero)throw new FileNotFoundException(path);
+        try {
+            var resource=FindResource(module,new IntPtr(103),new IntPtr(10));
+            if(resource==IntPtr.Zero)throw new InvalidDataException();
+            var bytes=new byte[SizeofResource(module,resource)];
+            var pixels=LockResource(LoadResource(module,resource));
+            if(pixels==IntPtr.Zero)throw new InvalidDataException();
+            Marshal.Copy(pixels,bytes,0,bytes.Length);
+            return new MemoryStream(bytes,false);
+        } finally {FreeLibrary(module);}
+    }
+    readonly Stream data=ReadFrames();
     readonly Dictionary<string,Clip> clips=new Dictionary<string,Clip>();
     readonly Dictionary<Frame,BitmapSource> cache=new Dictionary<Frame,BitmapSource>();
     readonly Queue<Frame> fifo=new Queue<Frame>();

@@ -1,6 +1,9 @@
 #include <windows.h>
 101 ICON "../../Assets/AppIcon.ico"
 102 RCDATA "../../dist/native/frames.bin"
+#ifdef JIUJIU
+103 RCDATA "../../dist/native/jiujiu.bin"
+#endif
 1 RT_MANIFEST "../app.manifest"
 1 VERSIONINFO
  FILEVERSION 1,2,0,0
@@ -14,7 +17,11 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "CatCursor for Windows"
    VALUE "FileVersion", "1.2.0"
+#ifdef JIUJIU
+   VALUE "OriginalFilename", "JiuJiu.exe"
+#else
    VALUE "OriginalFilename", "CatCursor.exe"
+#endif
    VALUE "ProductName", "CatCursor"
    VALUE "ProductVersion", "1.2.0"
   END

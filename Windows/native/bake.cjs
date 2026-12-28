@@ -6,6 +6,7 @@ const path = require('node:path');
 require('../../Resources/cat.js');
 const yarn = Function(fs.readFileSync('../../Resources/yarn.js','utf8')+';return createYarn()')();
 const out = process.argv[2];
+const photo = process.argv.includes('--photo') ? require('../JiuJiu/bake.cjs') : null;
 fs.mkdirSync(out,{recursive:true});
 const table = [], frames = [], header = [];
 const scale=2, origin=300, tau=2*Math.PI;
@@ -48,6 +49,8 @@ for(const coat of ['black','orange']) {
         ['roll',1,26],['spinFall',1,74],['purr360',1,56]
     ]) {
         const c=CatClips.clips[key];
+        const custom=photo && coat==='black';
+        if(custom)photo.begin(key,dirs,count);
         clip(coat+'_'+key,dirs,count,(angle,f,n)=>{
             const yaw=dirs===1? -Math.PI/4 : angle;
             const t=f/(c.loop?n:n-1);
@@ -55,9 +58,11 @@ for(const coat of ['black','orange']) {
             pose.root.yaw+=yaw;
             if(key==='sleep')pose.fx.phase=t;
             capture(g=>CatRig.draw(g,pose,{coat}));
+            if(custom)photo.capture(pose);
         });
     }
 }
+if(photo)photo.save(path.join(out,'jiujiu.bin'));
 yarn.bounds(-500,1000,-500,500,1,true);
 const b=yarn.b;
 b.x=b.z=0;

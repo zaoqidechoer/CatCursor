@@ -1,0 +1,50 @@
+// Run the native renderer on synthetic coordinates. Do not register input,
+// install cursors, write preferences or create a tray icon during the test.
+static void testActions(App& app,std::ofstream& out){
+    auto& pet=app.pet;
+    auto require=[&](bool pass,const char* label){
+        out<<(pass?"PASS ":"FAIL ")<<label<<std::endl;
+        check(pass);
+    };
+    app.reloadPhoto();
+    for(int i=0;i<coatOffset;i++)pet.atlas.get(i,.39);
+    require(coatOffset==1588,"all original poses for the photo coat");
+    POINT pt{650,400};
+    auto show=[&](double t){pet.render(pt,t,interval);};
+    auto is=[&](Clip c){return pet.cat.last>=c.first&&pet.cat.last<c.first+c.dirs*c.count;};
+    show(0);
+    pt.x+=200;show(.02);require(is(black_run),"chase");
+    for(int i=1;i<60;i++)show(.02+interval*i);
+    show(1.2);require(is(black_sit),"sit");
+    show(2.5);require(is(black_lieDown),"lie down");
+    show(4.6);require(is(black_sleep),"sleep");
+    pt.x+=2;show(4.65);require(is(black_wake),"wake");
+    double t=5;
+    for(Clip c:{black_pawLeft,black_pawRight,black_pawBoth,black_roll}){
+        pet.play(c,.42,t);show(t+.15);require(is(c),"paw / roll");t+=1;
+    }
+    pet.drag=true;show(t);require(is(black_stretch)&&pet.yarn.last>=ball.first,"drag with yarn");
+    pet.drop(t);show(t+.3);require(pet.yarn.last>=ball.first,"released yarn");
+    show(t+1);require(pet.yarn.last<0,"yarn hidden");
+    for(int i=0;i<8;i++){pt.x+=(i%2?-36:36);show(t+3+i*.08);}
+    require(is(black_spinFall),"shake to spin");
+    app.useCoat(false,true);show(t+4);require(pet.cat.last>=coatOffset,"original orange");
+    app.useCoat(false,false);show(t+4);require(is(black_spinFall),"original black");
+    app.reloadPhoto();show(t+4);require(is(black_spinFall),"photo skin returns");
+    require(app.laser.mode==0,"test did not replace the system pointer");
+}
+static int photoTests(){
+    if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
+    int result=0;
+    std::ofstream out("native-tests.txt");
+    try {
+        App app;app.benchmark=true;app.init(GetModuleHandle(nullptr));
+        testActions(app,out);
+        app.pet.actionTime=-10;app.pet.screen=nullptr;app.pet.lastTurn=-10;
+        app.pet.released=-10;app.pet.turns=0;app.pet.direction=0;
+        app.run();
+        out<<"OK"<<std::endl;
+    }catch(...){out<<"FAILED"<<std::endl;result=1;}
+    CoUninitialize();
+    return result;
+}

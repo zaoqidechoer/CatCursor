@@ -6,9 +6,17 @@ if not defined VCToolsInstallDir (
 )
 set OUT=..\..\dist\native
 if not exist "%OUT%" mkdir "%OUT%"
+set NAME=CatCursor
+set PHOTO=
+set DEFINE=
+if /i "%2"=="photo" (
+  set NAME=JiuJiu
+  set PHOTO=--photo
+  set DEFINE=/DJIUJIU
+)
 if /i not "%1"=="quick" (
   call npm ci --no-audit --no-fund || exit /b 1
-  node bake.cjs "%OUT%" || exit /b 1
+  node bake.cjs "%OUT%" %PHOTO% || exit /b 1
 )
-rc /nologo /fo "%OUT%\app.res" app.rc || exit /b 1
-cl /nologo /O2 /std:c++17 /utf-8 /W4 /EHsc /MT /DUNICODE /D_UNICODE /I"%OUT%" /Fo"%OUT%\main.obj" /Fe"%OUT%\CatCursor.exe" main.cpp "%OUT%\app.res" user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib shcore.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /OPT:REF /OPT:ICF
+rc /nologo %DEFINE% /fo "%OUT%\app.res" app.rc || exit /b 1
+cl /nologo %DEFINE% /O2 /std:c++17 /utf-8 /W4 /EHsc /MT /DUNICODE /D_UNICODE /I"%OUT%" /Fo"%OUT%\main.obj" /Fe"%OUT%\%NAME%.exe" main.cpp "%OUT%\app.res" user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib shcore.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /OPT:REF /OPT:ICF

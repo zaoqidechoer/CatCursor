@@ -13,6 +13,10 @@ static_assert(sizeof(Frame)==24);
 inline void check(bool ok) { if(!ok) throw std::runtime_error("Windows operation failed"); }
 inline void hr(HRESULT result) { check(SUCCEEDED(result)); }
 
+#ifdef JIUJIU
+#include "photo.h"
+#endif
+
 struct Bitmap {
     int id=-1, width=0,height=0,x=0,y=0;
     double scale=0;
@@ -28,7 +32,14 @@ class Atlas {
     std::array<Bitmap,40> cache; // Fits the 36-frame sleep loop.
     unsigned next=0;
 public:
+#ifdef JIUJIU
+    PhotoFrames photo;
+    void invalidate(){ for(auto& entry:cache)entry.id=-1; }
+#endif
     void init(){
+#ifdef JIUJIU
+        photo.init();
+#endif
         hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)));
         auto res=FindResource(nullptr,MAKEINTRESOURCE(102),RT_RCDATA);
         check(res!=nullptr);
@@ -38,23 +49,38 @@ public:
     Bitmap& get(int id,double scale){
         for(auto& b:cache) if(b.id==id && b.scale==scale) return b;
         auto& b=cache[next++%cache.size()];
-        const Frame& f=reinterpret_cast<const Frame*>(bytes)[id];
-        ComPtr<IWICStream> stream;
-        hr(factory->CreateStream(&stream));
-        hr(stream->InitializeFromMemory(const_cast<BYTE*>(bytes+f.offset),f.length));
-        ComPtr<IWICBitmapDecoder> decoder;
-        hr(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder));
-        ComPtr<IWICBitmapFrameDecode> png;
-        hr(decoder->GetFrame(0,&png));
-        ComPtr<IWICFormatConverter> rgba;
-        hr(factory->CreateFormatConverter(&rgba));
-        hr(rgba->Initialize(png.Get(),GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom));
+        const Frame* frame=reinterpret_cast<const Frame*>(bytes)+id;
+        ComPtr<IWICBitmapSource> source;
+#ifdef JIUJIU
+        if(photo.selected && id<coatOffset){
+            frame=&photo.at(id);
+            ComPtr<IWICBitmap> image;
+            hr(factory->CreateBitmapFromMemory(frame->w,frame->h,GUID_WICPixelFormat32bppPBGRA,
+                frame->w*4,frame->w*frame->h*4,photo.decode(*frame),&image));
+            source=image;
+        }else
+#endif
+        {
+            const Frame& f=*frame;
+            ComPtr<IWICStream> stream;
+            hr(factory->CreateStream(&stream));
+            hr(stream->InitializeFromMemory(const_cast<BYTE*>(bytes+f.offset),f.length));
+            ComPtr<IWICBitmapDecoder> decoder;
+            hr(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder));
+            ComPtr<IWICBitmapFrameDecode> png;
+            hr(decoder->GetFrame(0,&png));
+            ComPtr<IWICFormatConverter> rgba;
+            hr(factory->CreateFormatConverter(&rgba));
+            hr(rgba->Initialize(png.Get(),GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom));
+            source=rgba;
+        }
+        const Frame& f=*frame;
         b.width=std::max(1,int(std::round(f.w*scale)));
         b.height=std::max(1,int(std::round(f.h*scale)));
         b.x=int(std::round(f.x*scale)); b.y=int(std::round(f.y*scale));
         ComPtr<IWICBitmapScaler> scaled;
         hr(factory->CreateBitmapScaler(&scaled));
-        hr(scaled->Initialize(rgba.Get(),b.width,b.height,WICBitmapInterpolationModeLinear));
+        hr(scaled->Initialize(source.Get(),b.width,b.height,WICBitmapInterpolationModeLinear));
         BITMAPINFO info{};
         info.bmiHeader={sizeof(BITMAPINFOHEADER),b.width,-b.height,1,32,BI_RGB};
         void* pixels=nullptr;
