@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +13,13 @@ using Forms=System.Windows.Forms;
 
 sealed class Studio {
     readonly string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CatCursor.JiuJiu","coat.txt");
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindow(string className,string title);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
+    readonly string preferences;
+    readonly string[] initial;
+    string selectedCoat="photo";
     public Window Editor;
     public Coat Cat;
     public Atlas Atlas;
@@ -31,13 +40,26 @@ sealed class Studio {
     public Studio(bool test) {
         if(test)profile=Path.Combine(Path.GetTempPath(),"CatCursor-"+Guid.NewGuid().ToString("N"),"coat.txt");
         Cat=test?new Coat():Coat.Read(profile);
+        preferences=Path.Combine(Path.GetDirectoryName(profile),"preferences.txt");
+        initial=Cat.Lines();
         Atlas=new Atlas(Cat);
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("editor"))Editor=(Window)XamlReader.Load(s);
         Editor.MaxHeight=SystemParameters.WorkArea.Height;
         Editor.MaxWidth=SystemParameters.WorkArea.Width;
         var layout=(Grid)Editor.Content;
-        double fit=Math.Min(1,Math.Min((Editor.MaxHeight-42)/590,(Editor.MaxWidth-16)/830));
+        double fit=Math.Min(1,Math.Min((Editor.MaxHeight-42)/678,(Editor.MaxWidth-16)/908));
         if(fit<1)layout.LayoutTransform=new ScaleTransform(fit,fit);
+        for(int i=0;i<3;i++){
+            int page=i;
+            Find<Button>("Page"+i).Click+=delegate{Navigate(page);};
+        }
+        var arrow=Find<CheckBox>("KeepArrow");
+        arrow.Checked+=delegate{PointerPreview();};
+        arrow.Unchecked+=delegate{PointerPreview();};
+        if(File.Exists(preferences))LoadPreferences(File.ReadAllLines(preferences));
+        PointerPreview();
+        Navigate(0);
+        Find<Button>("Cancel").Click+=delegate{Editor.Close();};
         for(int i=0;i<4;i++) {
             int index=i;
             Find<Button>(commands[i]).Click+=delegate{Play(index);};
@@ -72,11 +94,36 @@ sealed class Studio {
 
         Refresh();Play(0);
     }
+    public void LoadPreferences(string[] lines){
+        int size;
+        if(lines.Length<2||!int.TryParse(lines[1],out size))return;
+        selectedCoat=lines[0]=="orange"||lines[0]=="black"?lines[0]:"photo";
+        if(size>=55&&size<=155)Cat.Size=size;
+        Find<CheckBox>("KeepArrow").IsChecked=lines.Length>=3&&lines[2]=="system";
+    }
+    void PointerPreview(){
+        bool system=Find<CheckBox>("KeepArrow").IsChecked==true;
+        Find<FrameworkElement>("Arrow").Visibility=system?Visibility.Visible:Visibility.Hidden;
+        Find<FrameworkElement>("Laser").Visibility=system?Visibility.Hidden:Visibility.Visible;
+    }
+    void Navigate(int page){
+        string[] pages={"General","PhotoPage","Guide"};
+        string[] titles={"通用","照片与花色","互动指南"};
+        Find<TextBlock>("TitleText").Text=titles[page];
+        Find<Button>("Reset").Visibility=page==1?Visibility.Visible:Visibility.Collapsed;
+        for(int i=0;i<pages.Length;i++){
+            var tab=Find<Button>("Page"+i);
+            tab.Background=i==page?Brush("#007AFF"):Brushes.Transparent;
+            tab.Foreground=i==page?Brushes.White:Brush("#1D1D1F");
+            Find<Panel>(pages[i]).Visibility=i==page?Visibility.Visible:Visibility.Collapsed;
+        }
+    }
     void Browse() {
         var dialog=new Microsoft.Win32.OpenFileDialog{Title="选择一张猫咪照片",Filter="照片|*.png;*.jpg;*.jpeg;*.bmp"};
         if(dialog.ShowDialog(Editor)==true)OpenPhoto(dialog.FileName);
     }
     public void OpenPhoto(string path) {
+        Navigate(1);
         try {
             var next=Photo.Load(path);
             next.Estimate(Cat);
@@ -94,7 +141,7 @@ sealed class Studio {
         if(i==1){Cat.Stripe=c;Cat.Stripes=true;Find<CheckBox>("Stripes").IsChecked=true;}
         if(i==2)Cat.Eye=c;
         if(i==3)Cat.White=c;
-        UpdatePalette();Atlas.Reset(Cat);Render();
+        UpdatePalette();UpdateCat();
         Hint("已更新"+labels[i]+"。点色块再点照片，可继续取色。");
     }
     void UpdatePalette() {
@@ -105,7 +152,7 @@ sealed class Studio {
                 Background=new SolidColorBrush(colors[j]),BorderThickness=new Thickness(1),BorderBrush=Brush("#20000000")});
             panel.Children.Add(new TextBlock{Text=labels[j],Margin=new Thickness(6,0,0,0),VerticalAlignment=VerticalAlignment.Center});
             swatches[j].Content=panel;
-            swatches[j].BorderBrush=Brush(j==selected?"#3C8067":"#DFE5DF");
+            swatches[j].BorderBrush=Brush(j==selected?"#007AFF":"#DEDEE3");
         }
     }
     void Refresh() {
@@ -130,14 +177,20 @@ sealed class Studio {
         Cat.Bib=Find<CheckBox>("Bib").IsChecked==true;
         Cat.Socks=Find<CheckBox>("Socks").IsChecked==true;
         Cat.Blaze=Find<CheckBox>("Blaze").IsChecked==true;
-        Atlas.Reset(Cat);Render();
+        UpdateCat();
+    }
+    void UpdateCat(){
+        Atlas.Reset(Cat);
+        Point p;
+        Find<Image>("Avatar").Source=Atlas.Draw("sit",0,0,out p);
+        Render();
     }
     public void Play(int index) {
         preview=animations[index];clock.Restart();
         for(int i=0;i<4;i++){
             var b=Find<Button>(commands[i]);
-            b.Background=Brush(i==index?"#245846":"#F9FBF7");
-            b.Foreground=i==index?Brushes.White:Brush("#284339");
+            b.Background=i==index?Brushes.White:Brushes.Transparent;
+            b.Foreground=Brush(i==index?"#0067D4":"#393941");
         }
         Render();
         CompositionTarget.Rendering-=Animate;
@@ -150,9 +203,9 @@ sealed class Studio {
         Point offset;
         var bmp=Atlas.Draw(preview,preview=="run"?-Math.PI/2:-Math.PI/4,phase,out offset);
         var img=Find<Image>("Pet");
-        double k=(preview=="run"?.83:preview=="pawLeft"?.88:1.04)*2.5/Atlas.Scale;
+        double k=(preview=="run"?.83:preview=="pawLeft"?.88:1.04)*1.22/Atlas.Scale;
         img.Source=bmp;img.Width=bmp.PixelWidth*k;img.Height=bmp.PixelHeight*k;
-        Canvas.SetLeft(img,179+offset.X*k);Canvas.SetTop(img,296+offset.Y*k);
+        Canvas.SetLeft(img,155+offset.X*k);Canvas.SetTop(img,140+offset.Y*k);
     }
     public void Edit() {
         Refresh();Play(0);Editor.Show();Editor.WindowState=WindowState.Normal;Editor.Activate();
@@ -160,8 +213,12 @@ sealed class Studio {
     void Apply() {
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(profile));
-            File.WriteAllLines(profile,Cat.Lines());
-        } catch(Exception) {Hint("设置无法保存，请检查当前账户的本地文件夹权限。");return;}
+            var lines=Cat.Lines();
+            bool edited=initial[0]!=lines[0]||!initial.Skip(2).SequenceEqual(lines.Skip(2));
+            File.WriteAllLines(profile,lines);
+            File.WriteAllLines(preferences,new[]{edited?"photo":selectedCoat,lines[1],
+                Find<CheckBox>("KeepArrow").IsChecked==true?"system":"laser"});
+        } catch(Exception) {Find<TextBlock>("Status").Text="设置无法保存，请检查本地文件夹权限。";return;}
         Saved=true;Editor.Close();
     }
     public string Profile {get{return profile;}}
@@ -173,7 +230,9 @@ sealed class Studio {
             System.Threading.Mutex existing;
             if(System.Threading.Mutex.TryOpenExisting("Local\\CatCursor.Windows",out existing)){
                 existing.Dispose();
-                MessageBox.Show("请右键酒酒的托盘图标，选择「编辑照片和花色」。如果正在运行原版，请先退出原版。");
+                var hwnd=FindWindow("CatCursor.Native","JiuJiu.Control");
+                if(hwnd==IntPtr.Zero||!PostMessage(hwnd,0x8003,IntPtr.Zero,IntPtr.Zero))
+                    MessageBox.Show("请右键托盘图标，选择「设置与花色」。如果正在运行原版，请先退出原版。");
                 return 0;
             }
         }
@@ -182,7 +241,7 @@ sealed class Studio {
             studio.Edit();app.Run();
             if(!studio.Saved)return 0;
             if(child)return 10;
-            Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe"),"--photo");
+            Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe"));
             return 0;
         }catch(Exception){
             MessageBox.Show("请解压完整的酒酒程序包，确保 JiuJiu.Settings.exe 与 JiuJiu.exe 位于同一文件夹。");

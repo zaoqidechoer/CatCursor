@@ -28,7 +28,7 @@ sealed class Coat {
             string[] v=File.ReadAllLines(path);
             if(v.Length!=10||v[0].Length>12||String.IsNullOrWhiteSpace(v[0]))return new Coat();
             var colors=v.Skip(2).Take(4).Select(x=>(Color)ColorConverter.ConvertFromString(x)).ToArray();
-            return new Coat{Name=v[0],Size=Math.Max(65,Math.Min(155,Int32.Parse(v[1]))),
+            return new Coat{Name=v[0],Size=Math.Max(55,Math.Min(155,Int32.Parse(v[1]))),
                 Fur=colors[0],Stripe=colors[1],Eye=colors[2],White=colors[3],
                 Stripes=bool.Parse(v[6]),Bib=bool.Parse(v[7]),Socks=bool.Parse(v[8]),Blaze=bool.Parse(v[9])};
         } catch(Exception) { return new Coat(); }

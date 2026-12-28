@@ -7,6 +7,23 @@ static void testActions(App& app,std::ofstream& out){
         check(pass);
     };
     app.reloadPhoto();
+    auto prefs=app.prefs;
+    app.prefs=L"pointer-test.tmp";
+    {std::ofstream previous(app.prefs.c_str());previous<<"photo\n100\n";}
+    app.settings(false);
+    require(app.pointerMode(false)==1&&app.pointerMode(true)==2,"old preferences default to laser");
+    app.command(7);
+    app.keepArrow=false;app.settings(false);
+    require(app.keepArrow&&app.pointerMode(false)==0&&app.pointerMode(true)==0,"persistent system pointer, including drag");
+    app.panel.prepare(app.control,pet,app.custom.name,app.keepArrow,false);
+    app.panel.preview();
+    app.command(7);
+    require(!app.keepArrow&&app.pointerMode(false)==1,"switch back to laser");
+    {std::ofstream coat(app.prefs.c_str());coat<<"Small\n55\n#FFEFA258\n#FFBB6329\n#FFC9BE69\n#FFFFF6E3\nTrue\nTrue\nTrue\nFalse\n";}
+    auto smallCat=PhotoCoat::load(app.prefs);
+    require(smallCat.size==55&&smallCat.name==L"Small"&&smallCat.color[5]==smallCat.color[0],"small size preserves custom coat");
+    DeleteFileW(app.prefs.c_str());app.prefs=prefs;
+    app.keepArrow=true;
     for(int i=0;i<coatOffset;i++)pet.atlas.get(i,.39);
     require(coatOffset==1588,"all original poses for the photo coat");
     POINT pt{650,400};

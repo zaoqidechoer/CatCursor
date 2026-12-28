@@ -66,7 +66,7 @@ static class Checks {
                 }
                 var path=Path.GetTempFileName();
                 try{
-                    var c=new Coat{Name="测试",Socks=false,Size=90,Eye=Colors.Gold};
+                    var c=new Coat{Name="测试",Socks=false,Size=55,Eye=Colors.Gold};
                     File.WriteAllLines(path,c.Lines());
                     Check(Coat.Read(path).Lines().SequenceEqual(c.Lines()),"settings round trip");
                     File.WriteAllText(path,"oops");
@@ -74,7 +74,28 @@ static class Checks {
                 }finally{File.Delete(path);}
                 studio.Edit();studio.Editor.UpdateLayout();
                 var root=(Grid)studio.Editor.Content;
-                Save(root,"editor",(int)root.ActualWidth+60,(int)root.ActualHeight+60);
+                int width=(int)root.ActualWidth,height=(int)root.ActualHeight;
+                var toggle=studio.Find<CheckBox>("KeepArrow");
+                var laser=studio.Find<FrameworkElement>("Laser");
+                var arrow=studio.Find<FrameworkElement>("Arrow");
+                studio.LoadPreferences(new[]{"photo","100"});
+                Check(toggle.IsChecked==false&&laser.IsVisible&&!arrow.IsVisible,"legacy red dot");
+                studio.LoadPreferences(new[]{"black","55","system"});
+                Check(toggle.IsChecked==true&&studio.Cat.Size==55,"load size and pointer");
+                studio.LoadPreferences(new[]{"black","100","laser"});
+                studio.Find<Slider>("Scale").Value=100;
+                toggle.IsChecked=true;
+                studio.Editor.UpdateLayout();
+                Check(arrow.IsVisible&&!laser.IsVisible,"preview system cursor");
+                Save(root,"editor",width,height);
+                for(int i=2;i>=0;i--){
+                    studio.Find<Button>("Page"+i).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    studio.Editor.UpdateLayout();
+                    var page=studio.Find<Panel>(new[]{"General","PhotoPage","Guide"}[i]);
+                    Check(page.IsVisible&&page.DesiredSize.Height<=page.ActualHeight+1&&
+                        studio.Find<Button>("Reset").IsVisible==(i==1),"page "+i);
+                    if(i!=0)Save(root,i==1?"photo-page":"guide",width,height);
+                }
                 Check(studio.Find<TextBlock>("Heading").Text=="酒酒","personalized editor");
                 for(int i=0;i<4;i++)studio.Play(i);
                 studio.Play(0);
@@ -89,6 +110,9 @@ static class Checks {
                 studio.Find<Button>("Reset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 studio.Find<Button>("Apply").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(studio.Saved&&Coat.Read(studio.Profile).Name=="酒酒","save profile");
+                var prefs=Path.Combine(Path.GetDirectoryName(studio.Profile),"preferences.txt");
+                Check(File.ReadAllLines(prefs).SequenceEqual(new[]{"black","100","system"}),"save pointer without changing selected cat");
+                File.Delete(prefs);
                 File.Delete(studio.Profile);
                 Directory.Delete(Path.GetDirectoryName(studio.Profile));
                 report.WriteLine("OK");return 0;

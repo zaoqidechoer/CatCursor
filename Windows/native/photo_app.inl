@@ -2,7 +2,8 @@
 PhotoCoat custom;
 HANDLE editor=nullptr;
 std::wstring coatPath;
-bool wasPaused=false;
+bool wasPaused=false,keepArrow=false;
+QuickPanel panel;
 
 void useCoat(bool photo,bool orange){
     pet.cat.hide();
@@ -43,6 +44,25 @@ void editorTick(){
     DWORD code=0;
     GetExitCodeProcess(editor,&code);
     CloseHandle(editor);editor=nullptr;
-    if(code==10){reloadPhoto();settings(true);}
-    if(paused&&(!wasPaused||code==10))pause();
+    if(code==10){reloadPhoto();settings(false);}
+    if(paused&&!wasPaused)pause();
+}
+
+void menu(){
+    if(editor||panel.open())return;
+    held=pet.drag=false;
+    laser.set(0);
+    panel.prepare(control,pet,custom.name,keepArrow,paused);
+    panel.show();
+}
+void command(int id){
+    if(id==3)pause();
+    if(id==4)quit=true;
+    if(id==5)reloadPhoto();
+    if(id==6)editPhoto();
+    if(id==7)keepArrow=!keepArrow;
+    if(id==1||id==2)useCoat(false,id==2);
+    if(id==55||id==78||id==116)pet.size=id;
+    if(id!=0 && id!=6)settings(true);
+    dirty=true;
 }

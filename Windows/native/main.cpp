@@ -125,6 +125,10 @@ struct Pet {
     }
 };
 
+#ifdef JIUJIU
+#include <memory>
+#include "quick_panel.h"
+#endif
 struct App {
     Pet pet;
     Laser laser;
@@ -143,14 +147,17 @@ struct App {
         if(save){
             std::ofstream file(prefs.c_str());
 #ifdef JIUJIU
-            if(pet.atlas.photo.selected){file<<"photo\n"<<pet.size<<"\n";return;}
-#endif
+            file<<(pet.atlas.photo.selected?"photo":pet.orange?"orange":"black")<<"\n"
+                <<pet.size<<"\n"<<(keepArrow?"system":"laser")<<"\n";
+#else
             file<<(pet.orange?"orange":"black")<<"\n"<<pet.size<<"\n";
+#endif
         }else{
             std::ifstream file(prefs.c_str());
             std::string coat;int s;
             if(file>>coat>>s){
 #ifdef JIUJIU
+                std::string pointer;file>>pointer;keepArrow=pointer=="system";
                 useCoat(coat=="photo",coat=="orange");
                 if(s>=55&&s<=155)pet.size=s;
 #else
@@ -171,18 +178,13 @@ struct App {
             pet.screen=nullptr;dirty=true;
         }
     }
+#ifndef JIUJIU
     void menu(){
         HMENU m=CreatePopupMenu();
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
             AppendMenu(m,MF_STRING|(on?MF_CHECKED:0),id,name);
         };
-#ifdef JIUJIU
-        add(5,custom.name.c_str(),pet.atlas.photo.selected);
-        add(6,L"编辑照片和花色…");
-        add(1,L"黑猫",!pet.orange&&!pet.atlas.photo.selected);
-#else
         add(1,L"黑猫",!pet.orange);
-#endif
         add(2,L"橘猫",pet.orange);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
         add(55,L"小",pet.size==55);add(78,L"中",pet.size==78);add(116,L"大",pet.size==116);
@@ -193,19 +195,23 @@ struct App {
         DestroyMenu(m);PostMessage(control,WM_NULL,0,0);
         if(id==3)pause();
         if(id==4)quit=true;
-#ifdef JIUJIU
-        if(id==5)reloadPhoto();
-        if(id==6)editPhoto();
-        if(id==1||id==2)useCoat(false,id==2);
-#else
         if(id==1||id==2)pet.orange=id==2;
-#endif
         if(id==55||id==78||id==116)pet.size=id;
         if(id)settings(true);
         dirty=true;
     }
+#endif
+    int pointerMode(bool drag)const{
+#ifdef JIUJIU
+        if(keepArrow||paused||panel.open())return 0;
+#endif
+        return drag?2:1;
+    }
     void input(HRAWINPUT h){
         if(paused||benchmark)return;
+#ifdef JIUJIU
+        if(panel.open())return;
+#endif
         RAWINPUT ri{};UINT len=sizeof(ri);
         if(GetRawInputData(h,RID_INPUT,&ri,&len,sizeof(RAWINPUTHEADER))==UINT(-1))return;
         auto& m=ri.data.mouse;
@@ -217,7 +223,7 @@ struct App {
         if(f&RI_MOUSE_LEFT_BUTTON_DOWN){
             GetCursorPos(&down);held=true;pet.play(black_pawLeft,.42,t);
         }
-        if(f&RI_MOUSE_LEFT_BUTTON_UP){held=false;pet.drop(t);laser.set(1);}
+        if(f&RI_MOUSE_LEFT_BUTTON_UP){held=false;pet.drop(t);laser.set(pointerMode(false));}
         if(f&RI_MOUSE_RIGHT_BUTTON_DOWN)pet.play(black_pawRight,.42,t);
         if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)pet.play(black_pawBoth,.52,t);
         if(f&(RI_MOUSE_WHEEL|RI_MOUSE_HWHEEL)){
@@ -230,6 +236,8 @@ struct App {
         if(self)try{
 #ifdef JIUJIU
             if(msg==WM_TIMER&&wp==1)self->editorTick();
+            if(msg==WM_APP+2&&w==self->control)self->command(int(wp));
+            if(msg==WM_APP+3&&w==self->control&&!self->benchmark)self->editPhoto();
 #endif
             if(msg==WM_INPUT)self->input(reinterpret_cast<HRAWINPUT>(lp));
             if(msg==WM_DISPLAYCHANGE || (msg==WM_DPICHANGED && w==self->control))
@@ -265,6 +273,7 @@ struct App {
         GetEnvironmentVariable(L"LOCALAPPDATA",folder,MAX_PATH);
 #ifdef JIUJIU
         prefs=std::wstring(folder)+L"\\CatCursor.JiuJiu";
+        SetWindowText(control,L"JiuJiu.Control");
         coatPath=prefs+L"\\coat.txt";
         reloadPhoto();
 #else
@@ -328,7 +337,7 @@ struct App {
                     }
                     double dt=std::clamp(t-last,.001,.1);
                     double period=pet.render(p,t,dt);
-                    if(!benchmark)laser.set(pet.drag?2:1);
+                    if(!benchmark)laser.set(pointerMode(pet.drag));
                     if(total)shortest=std::min(shortest,t-last);
                     ++total;++frames;last=t;deadline=t+std::max(interval,period);
                     if(!benchmark&&t-report>=2){

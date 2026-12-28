@@ -14,7 +14,7 @@ struct PhotoCoat {
         std::ifstream in(path.c_str());
         std::string name,hex[4],flag[4];
         int size=0;
-        if(!std::getline(in,name)||name.empty()||!(in>>size)||size<65||size>155)return {};
+        if(!std::getline(in,name)||name.empty()||!(in>>size)||size<55||size>155)return {};
         if(name.compare(0,3,"\xef\xbb\xbf")==0)name.erase(0,3);
         wchar_t wide[32]{};
         if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name.c_str(),-1,wide,32))return {};
