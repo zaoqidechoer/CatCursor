@@ -40,6 +40,31 @@ static void testActions(App& app,std::ofstream& out){
             "pointer away from editor keeps original chase target");
     guard.box={};
     require(!guard.place({50,40},primary,1,tx,ty),"lost focus releases protected area");
+    guard.box={440,320,780,352};
+    require(clear(guard,{610,340},primary,1)&&clear(guard,{610,260},primary,1),
+            "a few pixels over the edge do not trigger a return");
+    require(!guard.place({610,249},primary,1,tx,ty)&&!guard.place({610,260},primary,1,tx,ty),
+            "edge jitter after release does not send cat back");
+    writing::ReturnMotion motion;
+    const double normal=1-std::exp(-interval*15);
+    require(motion.fraction(300,interval,normal)==normal,"ordinary chase retains original response");
+    motion.start();
+    double gap=300,peak=0,first=0,previousStep=0;
+    for(int i=0;i<60;i++){
+        double dt=i?interval:.1;
+        double travel=gap*motion.fraction(gap,dt,1-std::exp(-dt*15));
+        if(i==0)first=travel;
+        if(i<10)check(travel>previousStep);
+        peak=std::max(peak,travel);previousStep=travel;
+        gap-=travel;
+    }
+    require(first>0&&first<2&&peak<=16&&gap<1&&!motion.active(),
+            "300 px return starts gently after sleep, accelerates and catches up");
+    out<<"Return 300px first "<<first<<" peak "<<peak<<" remaining at 1s "<<gap<<std::endl;
+    motion.start();
+    gap=1200;
+    for(int i=0;i<120;i++)gap-=gap*motion.fraction(gap,interval,normal);
+    require(gap<1&&!motion.active(),"long return catches up without a final jump");
     for(int id=201;id<=204;id++)
         require(FindResourceW(nullptr,MAKEINTRESOURCEW(id),L"WAVE")!=nullptr,"embedded cat WAV resource");
     app.reloadPhoto();
@@ -159,7 +184,21 @@ static void testActions(App& app,std::ofstream& out){
     show(t+6.3);require(is(black_sit)&&uncovered(),"sit outside input");
     show(t+7.6);require(is(black_lieDown)&&uncovered(),"lie outside input");
     show(t+9.6);require(is(black_sleep)&&uncovered(),"sleep outside input");
-    pet.drag=true;show(t+9.7);require(!pet.refuge.parked&&is(black_stretch),"drag still follows mouse");
+    const auto beforeX=pet.x,beforeY=pet.y,beforeAngle=pet.angle;
+    const double s=pet.dpi*pet.size/100.;
+    pt.x+=LONG(150*s);pt.y-=20+LONG(90*s);
+    pet.render(pt,t+9.7,.1);
+    const auto firstStep=std::hypot(pet.x-beforeX,pet.y-beforeY)/s;
+    require(!pet.refuge.parked&&pet.rejoin.active()&&firstStep<2&&is(black_walk),
+            "leaving input from sleep starts with a small walking step");
+    require(pet.woke&&std::abs(std::remainder(pet.angle-beforeAngle,tau))<=14*interval+.0001,
+            "leaving input preserves wake cue without snapping the head around");
+    for(int i=1;i<=60;i++)show(t+9.7+interval*i);
+    require(!pet.rejoin.active()&&std::hypot(pet.x-pt.x,pet.y-pt.y)<60*s,
+            "cat returns to regular pointer distance");
+    pet.rejoin.start();
+    pet.drag=true;show(t+10.8);require(!pet.refuge.parked&&!pet.rejoin.active()&&is(black_stretch),
+            "drag cancels return easing and still follows mouse");
     pet.drag=false;pet.refuge.box={};
     require(app.laser.mode==0,"test did not replace the system pointer");
 }

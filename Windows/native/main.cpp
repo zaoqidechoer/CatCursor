@@ -22,6 +22,8 @@ struct Pet {
     Layer cat,yarn;
 #ifdef JIUJIU
     writing::Refuge refuge;
+    writing::ReturnMotion rejoin;
+    bool woke=false;
     RECT work{};
 #endif
     HMONITOR screen=nullptr;
@@ -55,7 +57,7 @@ struct Pet {
             MONITORINFO info{};info.cbSize=sizeof(info);
             GetMonitorInfo(screen,&info);area=info.rcMonitor;
 #ifdef JIUJIU
-            work=info.rcWork;refuge.parked=false;
+            work=info.rcWork;refuge.parked=false;rejoin.reset();
 #endif
             UINT a=96,b=96;GetDpiForMonitor(screen,MDT_EFFECTIVE_DPI,&a,&b);
             dpi=a/96.;
@@ -86,21 +88,47 @@ struct Pet {
         double dist=std::hypot(ax,ay);
         double desired=angle;
         if(dist>6*s)desired=std::atan2(ax,ay/.55);
-        if(quiet>.35&&!drag)desired=-pi/4;
-        angle=std::remainder(angle+std::clamp(std::remainder(desired-angle,tau),-14*dt,14*dt),tau);
+        bool rest=quiet>.35&&!drag;
+        double turn=14*dt;
+#ifdef JIUJIU
+        woke=wake==t;
+        if(!drag&&(refuge.parked||rejoin.active()))turn=std::min(turn,14*interval);
+        if(rejoin.active()&&dist>75*s)rest=false;
+#endif
+        if(rest)desired=-pi/4;
+        angle=std::remainder(angle+std::clamp(std::remainder(desired-angle,tau),-turn,turn),tau);
         double gap=(drag?48:36)*s;
         double tx=p.x-gap*std::sin(angle),ty=p.y-gap*.42*std::cos(angle);
         tx=std::clamp(tx,area.left+32*s,area.right-32*s);
         ty=std::clamp(ty,area.top+80*s,area.bottom-12*s);
         double response=drag?28:15;
 #ifdef JIUJIU
-        if(drag)refuge.parked=false;
-        else if(refuge.place(p,work,s,tx,ty))response=32;
+        const bool wasParked=refuge.parked;
+        if(drag){
+            refuge.parked=false;rejoin.reset();
+        }else if(refuge.place(p,work,s,tx,ty)){
+            response=32;rejoin.reset();
+        }else if(wasParked){
+            rejoin.start();
+            // A moving cat should not switch back into a wake or sleep pose.
+            wake=-10;
+            lastMove=t;quiet=0;
+        }
 #endif
         double speed=std::hypot(tx-x,ty-y)/s;
         double follow=1-std::exp(-dt*response);
+        const bool settled=speed<.3;
+#ifdef JIUJIU
+        if(rejoin.active()){
+            const double limited=rejoin.fraction(speed,dt,follow);
+            // Match the gait to actual travel instead of the gap to the pointer.
+            speed*=limited/(1-std::exp(-15*std::min(dt,1./60)));
+            follow=limited;
+            if(rejoin.active()&&quiet>.85){lastMove=t;quiet=0;}
+        }
+#endif
         x+=(tx-x)*follow;y+=(ty-y)*follow;
-        if(speed<.3){x=tx;y=ty;}
+        if(settled){x=tx;y=ty;}
         Clip clip=black_idle;
         double progress=std::fmod(t/4,1.),hz=60;
         if(drag){
@@ -384,7 +412,7 @@ struct App {
                     double period=pet.render(p,t,dt);
 #ifdef JIUJIU
                     if(!benchmark){
-                        if(pet.wake==t)chirp(0,t);
+                        if(pet.woke)chirp(0,t);
                         else if(pet.actionTime==t&&pet.action.first==black_spinFall.first)chirp(1,t);
                     }
 #endif

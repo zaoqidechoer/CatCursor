@@ -156,6 +156,12 @@ struct Refuge {
                    bottom=LONG(std::ceil(36*scale)),pad=LONG(std::ceil(12*scale));
         RECT nearBox{r.left-half-LONG(40*scale),r.top-bottom-LONG(20*scale),
                      r.right+half+LONG(40*scale),r.bottom+top+LONG(20*scale)};
+        // Two thresholds keep a few pixels of pointer jitter at the edge
+        // from alternating the fast clearing motion and the gentle return.
+        if(parked){
+            const LONG slack=LONG(std::ceil(10*scale));
+            InflateRect(&nearBox,slack,slack);
+        }
         if(!PtInRect(&nearBox,p))return parked=false;
         RECT safe{area.left+half,area.top+top,area.right-half,area.bottom-bottom};
         if(IsRectEmpty(&safe))return parked=false;
@@ -183,6 +189,29 @@ struct Refuge {
         }
         if(parked){x=anchor.x;y=anchor.y;}
         return parked;
+    }
+};
+
+// Limit travel only when rejoining the pointer after leaving an editor.
+// Distances and speeds are normalized to the current pet size and DPI.
+struct ReturnMotion {
+    double elapsed=-1;
+    bool active()const{return elapsed>=0;}
+    void reset(){elapsed=-1;}
+    void start(){elapsed=0;}
+    double fraction(double distance,double dt,double normal){
+        if(!active())return normal;
+        if(distance<3){reset();return normal;}
+        // The first tick may include 100 ms spent sleeping before the pointer
+        // moved. That time must not count towards acceleration or travel.
+        const double step=std::min(dt,elapsed==0?1./60:1./30);
+        elapsed+=step;
+        const double u=std::min(1.,elapsed/.32);
+        const double pace=60+840*u*u*(3-2*u)+2200*std::max(0.,elapsed-.55);
+        const double brake=std::sqrt(2*3400*distance);
+        const double limit=std::min(pace,brake)*step/distance;
+        if(elapsed>=.32&&normal<=limit)reset();
+        return std::min(normal,limit);
     }
 };
 }
