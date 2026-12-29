@@ -7,9 +7,6 @@
 #include <fstream>
 #include "graphics.h"
 #include "laser.h"
-#ifdef JIUJIU
-#include "writing.h"
-#endif
 
 constexpr double pi=3.141592653589793, tau=2*pi, interval=1./60;
 double now(){
@@ -20,12 +17,6 @@ double now(){
 struct Pet {
     Atlas atlas;
     Layer cat,yarn;
-#ifdef JIUJIU
-    writing::Refuge refuge;
-    writing::ReturnMotion rejoin;
-    bool woke=false;
-    RECT work{};
-#endif
     HMONITOR screen=nullptr;
     RECT area{};
     double dpi=1,x=0,y=0,angle=-pi/4,phase=0,lastMove=0,actionTime=-10;
@@ -56,9 +47,6 @@ struct Pet {
             screen=monitor;
             MONITORINFO info{};info.cbSize=sizeof(info);
             GetMonitorInfo(screen,&info);area=info.rcMonitor;
-#ifdef JIUJIU
-            work=info.rcWork;refuge.parked=false;rejoin.reset();
-#endif
             UINT a=96,b=96;GetDpiForMonitor(screen,MDT_EFFECTIVE_DPI,&a,&b);
             dpi=a/96.;
         }
@@ -88,47 +76,16 @@ struct Pet {
         double dist=std::hypot(ax,ay);
         double desired=angle;
         if(dist>6*s)desired=std::atan2(ax,ay/.55);
-        bool rest=quiet>.35&&!drag;
-        double turn=14*dt;
-#ifdef JIUJIU
-        woke=wake==t;
-        if(!drag&&(refuge.parked||rejoin.active()))turn=std::min(turn,14*interval);
-        if(rejoin.active()&&dist>75*s)rest=false;
-#endif
-        if(rest)desired=-pi/4;
-        angle=std::remainder(angle+std::clamp(std::remainder(desired-angle,tau),-turn,turn),tau);
+        if(quiet>.35&&!drag)desired=-pi/4;
+        angle=std::remainder(angle+std::clamp(std::remainder(desired-angle,tau),-14*dt,14*dt),tau);
         double gap=(drag?48:36)*s;
         double tx=p.x-gap*std::sin(angle),ty=p.y-gap*.42*std::cos(angle);
         tx=std::clamp(tx,area.left+32*s,area.right-32*s);
         ty=std::clamp(ty,area.top+80*s,area.bottom-12*s);
-        double response=drag?28:15;
-#ifdef JIUJIU
-        const bool wasParked=refuge.parked;
-        if(drag){
-            refuge.parked=false;rejoin.reset();
-        }else if(refuge.place(p,work,s,tx,ty)){
-            response=32;rejoin.reset();
-        }else if(wasParked){
-            rejoin.start();
-            // A moving cat should not switch back into a wake or sleep pose.
-            wake=-10;
-            lastMove=t;quiet=0;
-        }
-#endif
         double speed=std::hypot(tx-x,ty-y)/s;
-        double follow=1-std::exp(-dt*response);
-        const bool settled=speed<.3;
-#ifdef JIUJIU
-        if(rejoin.active()){
-            const double limited=rejoin.fraction(speed,dt,follow);
-            // Match the gait to actual travel instead of the gap to the pointer.
-            speed*=limited/(1-std::exp(-15*std::min(dt,1./60)));
-            follow=limited;
-            if(rejoin.active()&&quiet>.85){lastMove=t;quiet=0;}
-        }
-#endif
+        double follow=1-std::exp(-dt*(drag?28:15));
         x+=(tx-x)*follow;y+=(ty-y)*follow;
-        if(settled){x=tx;y=ty;}
+        if(speed<.3){x=tx;y=ty;}
         Clip clip=black_idle;
         double progress=std::fmod(t/4,1.),hz=60;
         if(drag){
@@ -165,9 +122,6 @@ struct Pet {
             yarn.show(atlas,frame(ball,0,spin),s/2,ballX,ballY,alpha);
             hz=60;
         }else yarn.hide();
-#ifdef JIUJIU
-        if(speed>.3&&refuge.parked)hz=60;
-#endif
         return 1/hz;
     }
 };
@@ -188,7 +142,6 @@ struct App {
     double fps=0;
     std::wstring prefs;
 #ifdef JIUJIU
-    writing::Watcher writingFocus;
     #include "photo_app.inl"
 #endif
     void settings(bool save){
@@ -224,9 +177,6 @@ struct App {
     }
     void pause(){
         paused=!paused;held=pet.drag=false;
-#ifdef JIUJIU
-        writingFocus.setPaused(paused);
-#endif
         if(paused){
             wcscpy_s(tray.szTip,L"猫猫光标 · 已暂停");
             Shell_NotifyIcon(NIM_MODIFY,&tray);
@@ -350,9 +300,6 @@ struct App {
         settings(false);
         if(benchmark)return;
         laser.init();
-#ifdef JIUJIU
-        writingFocus.start();
-#endif
         RAWINPUTDEVICE mouse{1,2,RIDEV_INPUTSINK,control};
         check(RegisterRawInputDevices(&mouse,1,sizeof(mouse))!=FALSE);
         tray.cbSize=sizeof(tray);tray.hWnd=control;tray.uID=1;
@@ -406,13 +353,10 @@ struct App {
                         if(held && std::hypot(p.x-down.x,p.y-down.y)>=3)pet.drag=true;
                     }
                     double dt=std::clamp(t-last,.001,.1);
-#ifdef JIUJIU
-                    if(!benchmark)pet.refuge.box=writingFocus.read();
-#endif
                     double period=pet.render(p,t,dt);
 #ifdef JIUJIU
                     if(!benchmark){
-                        if(pet.woke)chirp(0,t);
+                        if(pet.wake==t)chirp(0,t);
                         else if(pet.actionTime==t&&pet.action.first==black_spinFall.first)chirp(1,t);
                     }
 #endif
