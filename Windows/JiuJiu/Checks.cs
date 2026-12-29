@@ -197,6 +197,12 @@ static class Checks {
                 var cocoa=new Coat();
                 makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{210,220,230}:new byte[]{132,84,60}).Estimate(cocoa);
                 Check(cocoa.Fur.R>cocoa.Fur.B+15&&cocoa.Fur.R<175,"cocoa brown cat");
+                var dim=new Coat();
+                makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{22,22,25}:
+                    y>76?new byte[]{185,186,180}:x<25?new byte[]{173,117,66}:
+                    x<45?new byte[]{106,64,28}:x<64?new byte[]{131,101,72}:new byte[]{48,46,48}).Estimate(dim);
+                Check(dim.Fur.R>dim.Fur.B+30&&dim.Stripes&&dim.Bib&&dim.Socks&&dim.Blaze,
+                    "dim orange tabby keeps white markings and stripes");
                 Preview(a);
                 byte[] baseline=Frame(a);
                 foreach(var field in new[]{"Fur","Stripe","Eye","Bib","Socks","Blaze"}) {

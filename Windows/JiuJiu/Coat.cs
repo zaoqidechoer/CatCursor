@@ -147,6 +147,12 @@ sealed class Photo {
         }
         brightness.Sort();
         int threshold=Math.Max(100,Math.Min(165,brightness[brightness.Count*9/10]));
+        // In a dim portrait the same orange fur spans amber highlights and
+        // brown shadows. Require both before extending the sample into shadow.
+        if(brightness[brightness.Count/2]<90 && warm.Count>active.Count*.08 &&
+            warm.Count<=active.Count*.22 && brown.Count>active.Count*.25){
+            warm.AddRange(brown.Where(p=>p.R>=85&&p.R>p.G+13&&p.G>p.B+12&&p.R-p.B>42));
+        }
         if(warm.Count>Math.Max(40,active.Count*0.22)){
             warm.Sort((a,b)=>a.G.CompareTo(b.G));
             var main=warm[(int)(warm.Count*.67)];
