@@ -58,7 +58,7 @@ void menu(){
 void command(int id){
     if(id==3)pause();
     if(id==4)quit=true;
-    if(id==5)reloadPhoto();
+    if(id==5&&!pet.atlas.photo.selected)reloadPhoto();
     if(id==6)editPhoto();
     if(id==7)keepArrow=!keepArrow;
     if(id==1||id==2)useCoat(false,id==2);

@@ -30,6 +30,10 @@ class Atlas {
     ComPtr<IWICImagingFactory> factory;
     const BYTE* bytes=nullptr;
     std::array<Bitmap,40> cache; // Fits the 36-frame sleep loop.
+#ifdef JIUJIU
+    // Keep the rotating ball from evicting the cat's running/dragging loop.
+    std::array<Bitmap,ball.count> yarnCache;
+#endif
     unsigned next=0;
 public:
 #ifdef JIUJIU
@@ -47,8 +51,18 @@ public:
         check(bytes!=nullptr);
     }
     Bitmap& get(int id,double scale){
-        for(auto& b:cache) if(b.id==id && b.scale==scale) return b;
-        auto& b=cache[next++%cache.size()];
+        Bitmap* entry=nullptr;
+#ifdef JIUJIU
+        if(id>=ball.first&&id<ball.first+ball.count){
+            entry=&yarnCache[id-ball.first];
+            if(entry->id==id&&entry->scale==scale)return *entry;
+        }
+#endif
+        if(!entry){
+            for(auto& hit:cache)if(hit.id==id&&hit.scale==scale)return hit;
+            entry=&cache[next++%cache.size()];
+        }
+        auto& b=*entry;
         const Frame* frame=reinterpret_cast<const Frame*>(bytes)+id;
         ComPtr<IWICBitmapSource> source;
 #ifdef JIUJIU

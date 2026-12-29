@@ -12,6 +12,8 @@ static void testActions(App& app,std::ofstream& out){
     {std::ofstream previous(app.prefs.c_str());previous<<"photo\n100\n";}
     app.settings(false);
     require(app.pointerMode(false)==1&&app.pointerMode(true)==2,"old preferences default to laser");
+    app.command(78);app.command(5);
+    require(pet.size==78,"custom selection keeps tray size");
     app.command(7);
     app.keepArrow=false;app.settings(false);
     require(app.keepArrow&&app.pointerMode(false)==0&&app.pointerMode(true)==0,"persistent system pointer, including drag");
@@ -26,6 +28,12 @@ static void testActions(App& app,std::ofstream& out){
     app.keepArrow=true;
     for(int i=0;i<coatOffset;i++)pet.atlas.get(i,.39);
     require(coatOffset==1588,"all original poses for the photo coat");
+    auto& yarnFrame=pet.atlas.get(ball.first,.39);
+    for(int i=0;i<60;i++)pet.atlas.get(i,.39);
+    require(yarnFrame.id==ball.first&&yarnFrame.scale==.39,"ball frame survives 60 cat frames");
+    auto& catFrame=pet.atlas.get(black_sit.first,.39);
+    for(int i=0;i<ball.count;i++)pet.atlas.get(ball.first+i,.39);
+    require(catFrame.id==black_sit.first,"yarn rotation preserves cat cache");
     POINT pt{650,400};
     auto show=[&](double t){pet.render(pt,t,interval);};
     auto is=[&](Clip c){return pet.cat.last>=c.first&&pet.cat.last<c.first+c.dirs*c.count;};

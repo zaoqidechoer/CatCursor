@@ -22,16 +22,18 @@ sealed class Coat {
         return new[]{Name,Size.ToString(),Fur.ToString(),Stripe.ToString(),Eye.ToString(),White.ToString(),
             Stripes.ToString(),Bib.ToString(),Socks.ToString(),Blaze.ToString()};
     }
+    public Coat Copy(){return (Coat)MemberwiseClone();}
     public static Coat Read(string path) {
         if(!File.Exists(path))return new Coat();
-        try {
-            string[] v=File.ReadAllLines(path);
-            if(v.Length!=10||v[0].Length>12||String.IsNullOrWhiteSpace(v[0]))return new Coat();
+        try {return Parse(File.ReadAllLines(path));}
+        catch(Exception){return new Coat();}
+    }
+    public static Coat Parse(string[] v){
+            if(v.Length!=10||v[0].Length>12||String.IsNullOrWhiteSpace(v[0]))throw new InvalidDataException();
             var colors=v.Skip(2).Take(4).Select(x=>(Color)ColorConverter.ConvertFromString(x)).ToArray();
             return new Coat{Name=v[0],Size=Math.Max(55,Math.Min(155,Int32.Parse(v[1]))),
                 Fur=colors[0],Stripe=colors[1],Eye=colors[2],White=colors[3],
                 Stripes=bool.Parse(v[6]),Bib=bool.Parse(v[7]),Socks=bool.Parse(v[8]),Blaze=bool.Parse(v[9])};
-        } catch(Exception) { return new Coat(); }
     }
 }
 
@@ -66,6 +68,7 @@ sealed class Photo {
         w=Image.PixelWidth; h=Image.PixelHeight;
         pixels=new byte[w*h*4];
         Image.CopyPixels(pixels,w*4,0);
+        Image.Freeze();
     }
     public Color Sample(double u,double v) {
         int x=(int)(u*(w-1)),y=(int)(v*(h-1)),r=0,g=0,b=0,n=0;
@@ -181,8 +184,13 @@ sealed class Atlas {
         if(data.Position!=data.Length)throw new InvalidDataException();
         packets=new byte[maxBytes];pixels=new uint[maxPixels];
     }
+    Color[] lastPaint;
+    public int Recolors {get;private set;}
     public void Reset(Coat c) {
         var paint=c.Pigments();
+        if(lastPaint!=null&&lastPaint.SequenceEqual(paint))return;
+        lastPaint=paint;
+        Recolors++;
         for(int i=0,k=1;i<recipes.Length;i+=10,k++){
             int a=recipes[i+3],r=recipes[i]*255,g=recipes[i+1]*255,b=recipes[i+2]*255;
             for(int j=0;j<6;j++){
@@ -232,6 +240,13 @@ sealed class Atlas {
         int index=Math.Max(0,Math.Min(clip.Count-1,(int)(progress*clip.Count)));
         return clip.Frames[dir*clip.Count+index];
     }
+    // Use one stable anchor for the full motion, including the largest pose.
+    public Rect Bounds(string action){
+        Rect rect=Rect.Empty;
+        foreach(var frame in clips[action].Frames)
+            rect.Union(new Rect(frame.X,frame.Y,frame.W,frame.H));
+        return rect;
+    }
     public BitmapSource Draw(string action,double angle,double progress,out Point origin) {
         var frame=Select(action,angle,progress);
         origin=new Point(frame.X,frame.Y);
@@ -239,7 +254,7 @@ sealed class Atlas {
         if(!cache.TryGetValue(frame,out bmp)) {
             bmp=BitmapSource.Create(frame.W,frame.H,96,96,PixelFormats.Pbgra32,null,Decode(frame),frame.W*4);
             bmp.Freeze();
-            if(fifo.Count>=56)cache.Remove(fifo.Dequeue());
+            if(fifo.Count>=96)cache.Remove(fifo.Dequeue());
             cache[frame]=bmp;fifo.Enqueue(frame);
         }
         return bmp;

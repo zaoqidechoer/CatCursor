@@ -64,10 +64,11 @@ class QuickPanel {
         label(g,paused?L"已暂停":L"正在陪伴",{88,38,180,22},12,muted);
         label(g,L"选择猫咪",{18,70,160,25},13,muted);
         label(g,L"桌宠大小",{18,140,150,25},13,muted);
-        label(g,std::to_wstring(percent)+L"%",{211,140,72,25},13,muted,false,StringAlignmentFar);
+        auto sizeLabel=(percent==55||percent==78||percent==116?L"":L"自定义  ")+std::to_wstring(percent)+L"%";
+        label(g,sizeLabel,{144,140,139,25},13,muted,false,StringAlignmentFar);
         block(g,{16,100,270,34},9,0xffeaeaf0);
         block(g,{16,169,270,34},9,0xffeaeaf0);
-        const wchar_t* names[]={name.c_str(),L"黑猫",L"橘猫",L"小",L"中",L"大"};
+        const wchar_t* names[]={L"自定义",L"黑猫",L"橘猫",L"小",L"中",L"大"};
         for(int i=0;i<6;i++){
             const auto& a=items[i];
             bool checked=a.id==(i<3?selected:percent);
@@ -90,7 +91,7 @@ class QuickPanel {
         block(g,{245,228,37,22},11,arrow?0xff34c759:0xffc8c8ce);
         block(g,{arrow?262.f:247.f,230,18,18},9,0xffffffff);
         symbol(17,268,L"\uE713",muted);symbol(263,268,L"\uE76C",muted);
-        label(g,L"设置与花色…",{46,262,190,36},14,ink);
+        label(g,L"自定义与设置…",{46,262,190,36},14,ink);
         symbol(17,313,paused?L"\uE768":L"\uE769",blue);
         label(g,paused?L"继续陪伴":L"暂停陪伴",{46,306,125,38},14,ink);
         symbol(220,313,L"\uE7E8",muted);
