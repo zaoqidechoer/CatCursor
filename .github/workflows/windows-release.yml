@@ -27,23 +27,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Cache baked cat motion assets
-        id: cache-motion
-        uses: actions/cache@v4
-        with:
-          path: |
-            dist/native/motion.bin
-            dist/native/yarn.bin
-            dist/native/clips.h
-          key: cat-motion-${{ hashFiles('Resources/cat.js', 'Resources/yarn.js', 'Windows/native/bake.cjs', 'Windows/native/pack.cpp', 'Windows/native/package-lock.json', 'Windows/JiuJiu/bake.cjs', 'Windows/JiuJiu/paths.cjs') }}
-
-      - name: Build JiuJiu (full or quick on cache hit)
-        run: |
-          if ("${{ steps.cache-motion.outputs.cache-hit }}" -eq "true") {
-            .\Windows\JiuJiu\build.ps1 -Quick
-          } else {
-            .\Windows\JiuJiu\build.ps1
-          }
+      - name: Build JiuJiu
+        run: .\Windows\JiuJiu\build.ps1
 
       - name: Run automated tests & 60 FPS benchmark
         run: .\Windows\JiuJiu\test.ps1

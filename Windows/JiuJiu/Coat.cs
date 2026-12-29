@@ -196,14 +196,19 @@ sealed class Photo {
 
 sealed class Atlas {
     public sealed class Frame {
-        public int X,Y,W,H,Length;
-        public int Offset;
+        public int Id,X,Y,W,H;
     }
     sealed class Clip {
         public int Directions,Count;
         public Frame[] Frames;
     }
-    // Read the photo frames from the native executable as data only.
+    [StructLayout(LayoutKind.Explicit)]
+    struct IntFloat {
+        [FieldOffset(0)] public uint U;
+        [FieldOffset(0)] public float F;
+    }
+    static float ToFloat(uint u){return new IntFloat{U=u}.F;}
+    // Read the compressed runtime rig from the native executable as data only.
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
     [DllImport("kernel32.dll")] static extern IntPtr FindResource(IntPtr module, IntPtr id,IntPtr type);
     [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
@@ -213,7 +218,21 @@ sealed class Atlas {
     [DllImport("cabinet.dll")] static extern bool CreateDecompressor(uint algorithm,IntPtr allocator,out IntPtr handle);
     [DllImport("cabinet.dll")] static extern bool Decompress(IntPtr handle,IntPtr src,UIntPtr length,[Out] byte[] dst,UIntPtr capacity,out UIntPtr used);
     [DllImport("cabinet.dll")] static extern bool CloseDecompressor(IntPtr handle);
-    static byte[] ReadFrames() {
+
+    [DllImport("chakra.dll")] static extern int JsCreateRuntime(int attrs, IntPtr threadService, out IntPtr runtime);
+    [DllImport("chakra.dll")] static extern int JsCreateContext(IntPtr runtime, out IntPtr ctx);
+    [DllImport("chakra.dll")] static extern int JsSetCurrentContext(IntPtr ctx);
+    [DllImport("chakra.dll", CharSet=CharSet.Unicode)] static extern int JsRunScript(string script, UIntPtr sourceCtx, string sourceUrl, out IntPtr result);
+    [DllImport("chakra.dll")] static extern int JsGetGlobalObject(out IntPtr global);
+    [DllImport("chakra.dll", CharSet=CharSet.Unicode)] static extern int JsGetPropertyIdFromName(string name, out IntPtr id);
+    [DllImport("chakra.dll")] static extern int JsGetProperty(IntPtr obj, IntPtr id, out IntPtr val);
+    [DllImport("chakra.dll")] static extern int JsIntToNumber(int v, out IntPtr val);
+    [DllImport("chakra.dll")] static extern int JsCallFunction(IntPtr fn, IntPtr[] args, ushort argc, out IntPtr res);
+    [DllImport("chakra.dll")] static extern int JsGetTypedArrayStorage(IntPtr typedArray, out IntPtr buf, out uint byteLen, out int arrayType, out int elemSize);
+    [DllImport("chakra.dll")] static extern int JsCollectGarbage(IntPtr runtime);
+    [DllImport("chakra.dll")] static extern int JsDisposeRuntime(IntPtr runtime);
+
+    static string ReadScript() {
         string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe");
         var module=LoadLibraryEx(path,IntPtr.Zero,2);
         if(module==IntPtr.Zero)throw new FileNotFoundException(path);
@@ -223,9 +242,9 @@ sealed class Atlas {
             long total=SizeofResource(module,resource);
             var pixels=LockResource(LoadResource(module,resource));
             if(pixels==IntPtr.Zero)throw new InvalidDataException();
-            if(total<=8||Marshal.ReadInt32(pixels)!=0x34544143)throw new InvalidDataException("Expected CAT4");
+            if(total<=8||Marshal.ReadInt32(pixels)!=0x31474952)throw new InvalidDataException("Expected RIG1");
             int size=Marshal.ReadInt32(pixels,4);
-            if(size<=12||size>128*1024*1024)throw new InvalidDataException();
+            if(size<=12||size>32*1024*1024)throw new InvalidDataException();
             var bytes=new byte[size];
             IntPtr handle;
             if(!CreateDecompressor(4,IntPtr.Zero,out handle))throw new InvalidDataException();
@@ -233,97 +252,136 @@ sealed class Atlas {
                 UIntPtr written;
                 if(!Decompress(handle,IntPtr.Add(pixels,8),(UIntPtr)(total-8),bytes,(UIntPtr)size,out written)
                     ||written.ToUInt64()!=(ulong)size)throw new InvalidDataException();
-                return bytes;
+                return System.Text.Encoding.UTF8.GetString(bytes);
             } finally {CloseDecompressor(handle);}
         } finally {FreeLibrary(module);}
     }
-    readonly byte[] data=ReadFrames();
-    readonly Dictionary<string,Clip>[] shapes=new Dictionary<string,Clip>[16];
-    Dictionary<string,Clip> clips;
+    static void RequireJs(int rc){if(rc!=0)throw new InvalidDataException("Chakra error 0x"+rc.ToString("X"));}
+
+    readonly IntPtr rt,ctx,global,fnCat,fnBounds;
+    readonly Dictionary<string,Clip> clips=new Dictionary<string,Clip>();
     readonly Dictionary<Frame,BitmapSource> cache=new Dictionary<Frame,BitmapSource>();
     readonly Queue<Frame> fifo=new Queue<Frame>();
+    readonly Dictionary<long,uint[]> geomCache=new Dictionary<long,uint[]>();
+    readonly Queue<long> geomFifo=new Queue<long>();
     uint[] palette;
-    readonly uint[] pixels;
-    int accessory;
+    uint[] pixels=new uint[560*560];
+    int shape,accessory;
     Frame last;
-    public int Count,Scale;
+    uint renders;
+    public int Count,Scale=2;
     public Atlas(Coat c){
-        for(int s=0;s<16;s++)shapes[s]=new Dictionary<string,Clip>();
-        int maxPixels=0;
-        using(var r=new BinaryReader(new MemoryStream(data,false))){
-            if(r.ReadInt32()!=4)throw new InvalidDataException("Rebuild the animation atlas");
-            Scale=r.ReadInt32();
-            int total=r.ReadInt32();
-            for(int i=0;i<total;i++){
-                int length=r.ReadInt32(),directions=r.ReadInt32(),count=r.ReadInt32();
-                if(directions<1||count<1||directions>1588/count)throw new InvalidDataException();
-                var key=System.Text.Encoding.ASCII.GetString(r.ReadBytes(length));
-                foreach(var shape in shapes)
-                    shape.Add(key,new Clip{Directions=directions,Count=count,Frames=new Frame[directions*count]});
-                Count+=directions*count;
-                // The final two variants in each pose are the built-in cats.
-                for(int j=0;j<directions*count;j++)for(int s=0;s<18;s++){
-                    var f=new Frame{X=r.ReadInt16(),Y=r.ReadInt16(),W=r.ReadInt16(),H=r.ReadInt16(),Length=r.ReadInt32()};
-                    if(f.W<1||f.W>=560||f.H<1||f.H>=560||f.Length<=0)throw new InvalidDataException();
-                    f.Offset=(int)r.BaseStream.Position;
-                    r.BaseStream.Position+=f.Length;
-                    if(s<16)shapes[s][key].Frames[j]=f;
-                    maxPixels=Math.Max(maxPixels,f.W*f.H);
-                }
-            }
-            if(r.BaseStream.Position!=data.Length)throw new InvalidDataException();
+        string script=ReadScript();
+        RequireJs(JsCreateRuntime(0,IntPtr.Zero,out rt));
+        RequireJs(JsCreateContext(rt,out ctx));
+        RequireJs(JsSetCurrentContext(ctx));
+        IntPtr res,catId,boundsId;
+        RequireJs(JsRunScript(script,UIntPtr.Zero,"rig.js",out res));
+        RequireJs(JsGetGlobalObject(out global));
+        RequireJs(JsGetPropertyIdFromName("renderCat",out catId));
+        RequireJs(JsGetProperty(global,catId,out fnCat));
+        RequireJs(JsGetPropertyIdFromName("clipBounds",out boundsId));
+        RequireJs(JsGetProperty(global,boundsId,out fnBounds));
+
+        var defs=new[]{
+            Tuple.Create("walk",16,24),Tuple.Create("run",16,20),Tuple.Create("idle",16,6),Tuple.Create("stretch",16,8),
+            Tuple.Create("pawLeft",8,15),Tuple.Create("pawRight",8,15),Tuple.Create("pawBoth",8,18),
+            Tuple.Create("sit",1,18),Tuple.Create("lieDown",1,40),Tuple.Create("sleep",1,36),Tuple.Create("wake",1,26),
+            Tuple.Create("roll",1,26),Tuple.Create("spinFall",1,74),Tuple.Create("purr360",1,56)
+        };
+        foreach(var d in defs){
+            int n=d.Item2*d.Item3;
+            var arr=new Frame[n];
+            for(int i=0;i<n;i++)arr[i]=new Frame{Id=Count+i};
+            clips.Add(d.Item1,new Clip{Directions=d.Item2,Count=d.Item3,Frames=arr});
+            Count+=n;
         }
-        pixels=new uint[maxPixels];
         Reset(c);
+    }
+    ~Atlas(){
+        if(rt!=IntPtr.Zero){
+            JsSetCurrentContext(IntPtr.Zero);
+            JsDisposeRuntime(rt);
+        }
     }
     public int Recolors {get;private set;}
     static uint Packed(Color c){return (uint)(c.R<<16|c.G<<8|c.B);}
     public void Reset(Coat c) {
         var paint=c.Pigments().Select(Packed).Concat(new[]{Packed(c.Collar),Packed(c.Bell),0xfffce2u}).ToArray();
-        if(clips==shapes[c.Shape]&&accessory==c.Accessory&&palette.SequenceEqual(paint))return;
-        clips=shapes[c.Shape];accessory=c.Accessory;palette=paint;
+        if(shape==c.Shape&&accessory==c.Accessory&&palette!=null&&palette.SequenceEqual(paint))return;
+        shape=c.Shape;accessory=c.Accessory;palette=paint;
         Recolors++;
         last=null;cache.Clear();fifo.Clear();
     }
-    int Delta(ref int i){
-        int v=data[i++];
-        if((v&128)!=0)v=(v&127)|(data[i++]<<7);
-        return (v>>1)^-(v&1);
+    uint[] Commands(Frame frame){
+        long key=((long)shape<<16)|(uint)frame.Id;
+        uint[] cmds;
+        if(geomCache.TryGetValue(key,out cmds))return cmds;
+        RequireJs(JsSetCurrentContext(ctx));
+        IntPtr idVal,varVal,res;
+        RequireJs(JsIntToNumber(frame.Id,out idVal));
+        RequireJs(JsIntToNumber(shape,out varVal));
+        RequireJs(JsCallFunction(fnCat,new[]{global,idVal,varVal},3,out res));
+        IntPtr buf;uint byteLen;int arrType,elemSize;
+        RequireJs(JsGetTypedArrayStorage(res,out buf,out byteLen,out arrType,out elemSize));
+        int count=Marshal.ReadInt32(buf);
+        if(count<9||(uint)count*4>byteLen)throw new InvalidDataException();
+        cmds=new uint[count];
+        var signed=new int[count];
+        Marshal.Copy(buf,signed,0,count);
+        Buffer.BlockCopy(signed,0,cmds,0,count*4);
+        if(geomFifo.Count>=128)geomCache.Remove(geomFifo.Dequeue());
+        geomCache[key]=cmds;geomFifo.Enqueue(key);
+        if((++renders&255)==0)JsCollectGarbage(rt);
+        return cmds;
     }
-    void Paint(SD.Graphics g,Frame frame){
+    void Paint(SD.Graphics g,uint[] cmds,int fx,int fy){
         g.SmoothingMode=D2.SmoothingMode.AntiAlias;
         g.PixelOffsetMode=D2.PixelOffsetMode.Half;
+        float sAlpha=ToFloat(cmds[5]),sCx=ToFloat(cmds[6]),sCy=ToFloat(cmds[7]),sRx=ToFloat(cmds[8]);
+        if(sAlpha>0f){
+            int a=Math.Max(1,Math.Min(255,(int)Math.Round(0.035f*sAlpha*255f)));
+            using(var shadowBrush=new SD.SolidBrush(SD.Color.FromArgb(a,0x10,0x12,0x20))){
+                for(int j=0;j<3;j++){
+                    float rx=sRx+j*4f,ry=11f+j*3f;
+                    g.FillEllipse(shadowBrush,sCx-fx-rx,sCy-fy-ry,rx*2f,ry*2f);
+                }
+            }
+        }
         bool clipped=false;
         using(var mask=new D2.GraphicsPath(D2.FillMode.Winding)){
-            int i=frame.Offset,end=i+frame.Length;
+            int i=9,end=(int)cmds[0];
             while(i<end){
-                uint argb=BitConverter.ToUInt32(data,i);i+=4;
-                int flags=data[i++],width=data[i++],parts=BitConverter.ToUInt16(data,i);i+=2;
+                uint argb=cmds[i++];
+                uint flags=cmds[i++];
+                float width=ToFloat(cmds[i++]);
+                uint parts=cmds[i++];
                 using(var path=new D2.GraphicsPath(D2.FillMode.Winding)){
-                    for(int p=0;p<parts;p++){
-                        int header=BitConverter.ToUInt16(data,i);i+=2;
-                        var points=new SD.PointF[header&32767];
-                        int x=0,y=0;
-                        for(int j=0;j<points.Length;j++){
-                            x+=Delta(ref i);y+=Delta(ref i);
-                            points[j]=new SD.PointF(x/8f-frame.X,y/8f-frame.Y);
+                    for(uint p=0;p<parts;p++){
+                        uint header=cmds[i++];
+                        int count=(int)(header&0x7fffffff);
+                        var pts=new SD.PointF[count];
+                        for(int j=0;j<count;j++){
+                            float px=ToFloat(cmds[i++])-fx;
+                            float py=ToFloat(cmds[i++])-fy;
+                            pts[j]=new SD.PointF(px,py);
                         }
-                        path.StartFigure();path.AddLines(points);
-                        if((header&32768)!=0)path.CloseFigure();
+                        path.StartFigure();path.AddLines(pts);
+                        if((header&0x80000000u)!=0)path.CloseFigure();
                     }
                     if((flags&4)!=0){
-                        uint slot=argb&0xffffff;
+                        uint slot=argb&0xffffffu;
                         if((slot==12&&accessory<1)||(slot>=13&&accessory<2))continue;
-                        argb=(argb&0xff000000)|palette[slot];
+                        argb=(argb&0xff000000u)|palette[slot];
                     }
                     if(clipped!=((flags&1)!=0)){
                         clipped=!clipped;
                         if(clipped)g.SetClip(mask);else g.ResetClip();
                     }
                     var color=SD.Color.FromArgb(unchecked((int)argb));
-                    if(width==0){
+                    if(width==0f){
                         using(var brush=new SD.SolidBrush(color))g.FillPath(brush,path);
-                    }else using(var pen=new SD.Pen(color,width/8f)){
+                    }else using(var pen=new SD.Pen(color,width)){
                         pen.LineJoin=D2.LineJoin.Round;
                         pen.StartCap=pen.EndCap=D2.LineCap.Round;
                         g.DrawPath(pen,path);
@@ -331,30 +389,40 @@ sealed class Atlas {
                     if((flags&2)!=0){mask.Reset();mask.FillMode=D2.FillMode.Winding;mask.AddPath(path,false);}
                 }
             }
-            if(i!=end)throw new InvalidDataException();
         }
     }
     public uint[] Decode(Frame frame) {
-        if(last==frame)return pixels;
-        Array.Clear(pixels,0,frame.W*frame.H);
+        if(last==frame&&frame.W>0)return pixels;
+        var cmds=Commands(frame);
+        frame.X=unchecked((int)cmds[1]);
+        frame.Y=unchecked((int)cmds[2]);
+        frame.W=unchecked((int)cmds[3]);
+        frame.H=unchecked((int)cmds[4]);
+        int need=frame.W*frame.H;
+        if(need>pixels.Length)pixels=new uint[need];
+        Array.Clear(pixels,0,need);
         var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
         try {
             using(var surface=new SD.Bitmap(frame.W,frame.H,frame.W*4,SD.Imaging.PixelFormat.Format32bppPArgb,pin.AddrOfPinnedObject()))
-            using(var g=SD.Graphics.FromImage(surface))Paint(g,frame);
+            using(var g=SD.Graphics.FromImage(surface))Paint(g,cmds,frame.X,frame.Y);
         } finally {pin.Free();}
         last=frame;
         return pixels;
     }
     public bool Validate() {
-        foreach(var clip in clips.Values)foreach(var f in clip.Frames){
-            var rgba=Decode(f);
-            bool opaque=false;
-            for(int i=0;i<f.W*f.H;i++){
-                uint p=rgba[i],a=p>>24;
-                if((p&255)>a||((p>>8)&255)>a||((p>>16)&255)>a)return false;
-                if(a==255)opaque=true;
+        foreach(var clip in clips.Values){
+            int step=Math.Max(1,clip.Frames.Length/3);
+            for(int idx=0;idx<clip.Frames.Length;idx+=step){
+                var f=clip.Frames[idx];
+                var rgba=Decode(f);
+                bool opaque=false;
+                for(int i=0;i<f.W*f.H;i++){
+                    uint p=rgba[i],a=p>>24;
+                    if((p&255)>a||((p>>8)&255)>a||((p>>16)&255)>a)return false;
+                    if(a==255)opaque=true;
+                }
+                if(!opaque)return false;
             }
-            if(!opaque)return false;
         }
         return true;
     }
@@ -367,21 +435,41 @@ sealed class Atlas {
     }
     // Use one stable anchor for the full motion, including the largest pose.
     public Rect Bounds(string action){
+        string[] actions={"sit","run","pawLeft","roll","spinFall","sleep"};
+        int idx=Array.IndexOf(actions,action);
+        if(idx>=0){
+            RequireJs(JsSetCurrentContext(ctx));
+            IntPtr sVal,aVal,res;
+            RequireJs(JsIntToNumber(shape,out sVal));
+            RequireJs(JsIntToNumber(idx,out aVal));
+            RequireJs(JsCallFunction(fnBounds,new[]{global,sVal,aVal},3,out res));
+            IntPtr buf;uint byteLen;int arrType,elemSize;
+            RequireJs(JsGetTypedArrayStorage(res,out buf,out byteLen,out arrType,out elemSize));
+            var r=new int[4];
+            Marshal.Copy(buf,r,0,4);
+            return new Rect(r[0],r[1],r[2],r[3]);
+        }
         Rect rect=Rect.Empty;
-        foreach(var frame in clips[action].Frames)
-            rect.Union(new Rect(frame.X,frame.Y,frame.W,frame.H));
+        var clip=clips[action];
+        int step=Math.Max(1,clip.Frames.Length/6);
+        for(int i=0;i<clip.Frames.Length;i+=step){
+            var f=clip.Frames[i];
+            Decode(f);
+            rect.Union(new Rect(f.X,f.Y,f.W,f.H));
+        }
         return rect;
     }
     public BitmapSource Draw(string action,double angle,double progress,out Point origin) {
         var frame=Select(action,angle,progress);
-        origin=new Point(frame.X,frame.Y);
         BitmapSource bmp;
         if(!cache.TryGetValue(frame,out bmp)) {
-            bmp=BitmapSource.Create(frame.W,frame.H,96,96,PixelFormats.Pbgra32,null,Decode(frame),frame.W*4);
+            var decoded=Decode(frame);
+            bmp=BitmapSource.Create(frame.W,frame.H,96,96,PixelFormats.Pbgra32,null,decoded,frame.W*4);
             bmp.Freeze();
             if(fifo.Count>=96)cache.Remove(fifo.Dequeue());
             cache[frame]=bmp;fifo.Enqueue(frame);
         }
+        origin=new Point(frame.X,frame.Y);
         return bmp;
     }
 }

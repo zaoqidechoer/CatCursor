@@ -29,10 +29,12 @@ struct Bitmap {
 class Atlas {
     ComPtr<IWICImagingFactory> factory;
     const BYTE* bytes=nullptr;
-    std::array<Bitmap,40> cache; // Fits the 36-frame sleep loop.
 #ifdef JIUJIU
+    std::array<Bitmap,64> cache;
     // Keep the rotating ball from evicting the cat's running/dragging loop.
     std::array<Bitmap,ball.count> yarnCache;
+#else
+    std::array<Bitmap,40> cache; // Fits the 36-frame sleep loop.
 #endif
     unsigned next=0;
 public:
@@ -43,12 +45,13 @@ public:
     void init(){
 #ifdef JIUJIU
         photo.init();
-#endif
-        hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)));
+#else
         auto res=FindResource(nullptr,MAKEINTRESOURCE(102),RT_RCDATA);
         check(res!=nullptr);
         bytes=static_cast<const BYTE*>(LockResource(LoadResource(nullptr,res)));
         check(bytes!=nullptr);
+#endif
+        hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)));
     }
     Bitmap& get(int id,double scale){
         Bitmap* entry=nullptr;
@@ -63,19 +66,18 @@ public:
             entry=&cache[next++%cache.size()];
         }
         auto& b=*entry;
-        const Frame* frame=reinterpret_cast<const Frame*>(bytes)+id;
+        Frame decoded{};
         ComPtr<IWICBitmapSource> source;
 #ifdef JIUJIU
-        if(id<ball.first){
-            frame=&photo.at(id);
-            ComPtr<IWICBitmap> image;
-            hr(factory->CreateBitmapFromMemory(frame->w,frame->h,GUID_WICPixelFormat32bppPBGRA,
-                frame->w*4,frame->w*frame->h*4,photo.decode(*frame),&image));
-            source=image;
-        }else
-#endif
+        BYTE* rgba=photo.decode(id,decoded);
+        const Frame& f=decoded;
+        ComPtr<IWICBitmap> image;
+        hr(factory->CreateBitmapFromMemory(f.w,f.h,GUID_WICPixelFormat32bppPBGRA,
+            f.w*4,f.w*f.h*4,rgba,&image));
+        source=image;
+#else
+        const Frame& f=*(reinterpret_cast<const Frame*>(bytes)+id);
         {
-            const Frame& f=*frame;
             ComPtr<IWICStream> stream;
             hr(factory->CreateStream(&stream));
             hr(stream->InitializeFromMemory(const_cast<BYTE*>(bytes+f.offset),f.length));
@@ -88,7 +90,7 @@ public:
             hr(rgba->Initialize(png.Get(),GUID_WICPixelFormat32bppPBGRA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom));
             source=rgba;
         }
-        const Frame& f=*frame;
+#endif
         b.width=std::max(1,int(std::round(f.w*scale)));
         b.height=std::max(1,int(std::round(f.h*scale)));
         b.x=int(std::round(f.x*scale)); b.y=int(std::round(f.y*scale));

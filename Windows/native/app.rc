@@ -1,8 +1,7 @@
 #include <windows.h>
 101 ICON "../../Assets/AppIcon.ico"
 #ifdef JIUJIU
-102 RCDATA "../../dist/native/yarn.bin"
-103 RCDATA "../../dist/native/motion.bin"
+103 RCDATA "../../dist/native/rig.bin"
 201 WAVE "sounds/mew1.wav"
 202 WAVE "sounds/mew2.wav"
 203 WAVE "sounds/meow1.wav"
@@ -13,8 +12,8 @@
 1 RT_MANIFEST "../app.manifest"
 #ifdef JIUJIU
 1 VERSIONINFO
- FILEVERSION 1,5,1,0
- PRODUCTVERSION 1,5,1,0
+ FILEVERSION 1,6,0,0
+ PRODUCTVERSION 1,6,0,0
 #else
 1 VERSIONINFO
  FILEVERSION 1,2,0,0
@@ -29,7 +28,7 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "CatCursor for Windows"
 #ifdef JIUJIU
-   VALUE "FileVersion", "1.5.1"
+   VALUE "FileVersion", "1.6.0"
    VALUE "OriginalFilename", "JiuJiu.exe"
 #else
    VALUE "FileVersion", "1.2.0"
@@ -37,7 +36,7 @@ BEGIN
 #endif
    VALUE "ProductName", "CatCursor"
 #ifdef JIUJIU
-   VALUE "ProductVersion", "1.5.1"
+   VALUE "ProductVersion", "1.6.0"
 #else
    VALUE "ProductVersion", "1.2.0"
 #endif

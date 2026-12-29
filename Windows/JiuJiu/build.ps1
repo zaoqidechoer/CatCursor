@@ -2,8 +2,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     $mode = 'full'
-    if ($args -contains '-Quick' -and (Test-Path ..\..\dist\native\motion.bin) -and
-        (Test-Path ..\..\dist\native\yarn.bin) -and (Test-Path ..\..\dist\native\clips.h)) {
+    if ($args -contains '-Quick' -and (Test-Path ..\..\dist\native\rig.bin) -and (Test-Path ..\..\dist\native\clips.h)) {
         $mode = 'quick'
     }
     & ..\native\build.cmd $mode photo

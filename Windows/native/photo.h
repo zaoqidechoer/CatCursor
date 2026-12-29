@@ -64,51 +64,73 @@ using std::max;
 #pragma comment(lib,"cabinet.lib")
 #pragma comment(lib,"gdiplus.lib")
 
-// CAT4 stores the 16 silhouettes and two original coats together per pose.
-// Only uncached poses need to be rasterized. Yarn still uses WIC.
+// RIG1 embeds the runtime vector rig (~82 KB compressed) and executes it via
+// Windows' built-in chakra.dll JIT engine. Only uncached poses are rasterized.
 class PhotoFrames {
-    std::vector<Frame> frames;
-    std::vector<BYTE> data;
+    using JsFn0 = int (WINAPI*)(void*);
+    using JsFn1 = int (WINAPI*)(int, void**);
+    using JsCreateRuntimeFn = int (WINAPI*)(int, void*, void**);
+    using JsCreateContextFn = int (WINAPI*)(void*, void**);
+    using JsSetCurrentContextFn = int (WINAPI*)(void*);
+    using JsRunScriptFn = int (WINAPI*)(const wchar_t*, uintptr_t, const wchar_t*, void**);
+    using JsGetGlobalObjectFn = int (WINAPI*)(void**);
+    using JsGetPropertyIdFromNameFn = int (WINAPI*)(const wchar_t*, void**);
+    using JsGetPropertyFn = int (WINAPI*)(void*, void*, void**);
+    using JsIntToNumberFn = int (WINAPI*)(int, void**);
+    using JsCallFunctionFn = int (WINAPI*)(void*, void**, unsigned short, void**);
+    using JsGetTypedArrayStorageFn = int (WINAPI*)(void*, BYTE**, unsigned int*, int*, int*);
+    using JsCollectGarbageFn = int (WINAPI*)(void*);
+    using JsDisposeRuntimeFn = int (WINAPI*)(void*);
+
+    HMODULE chakra=nullptr;
+    void *rt=nullptr,*ctx=nullptr,*global=nullptr,*fnCat=nullptr,*fnYarn=nullptr;
+    JsCreateRuntimeFn pCreateRuntime=nullptr;
+    JsCreateContextFn pCreateContext=nullptr;
+    JsSetCurrentContextFn pSetCurrentContext=nullptr;
+    JsRunScriptFn pRunScript=nullptr;
+    JsGetGlobalObjectFn pGetGlobalObject=nullptr;
+    JsGetPropertyIdFromNameFn pGetPropertyIdFromName=nullptr;
+    JsGetPropertyFn pGetProperty=nullptr;
+    JsIntToNumberFn pIntToNumber=nullptr;
+    JsCallFunctionFn pCallFunction=nullptr;
+    JsGetTypedArrayStorageFn pGetTypedArrayStorage=nullptr;
+    JsCollectGarbageFn pCollectGarbage=nullptr;
+    JsDisposeRuntimeFn pDisposeRuntime=nullptr;
+
     std::vector<DWORD> pixels;
     std::vector<Gdiplus::PointF> points;
     std::vector<BYTE> types;
     ULONG_PTR token=0;
-    int shape=-1,accessory=0;
+    int shape=0,accessory=0;
     unsigned colors[15]{};
+    unsigned renders=0;
 
-    struct Reader {
-        const BYTE *p,*end;
-        const BYTE* take(size_t n){
-            check(n<=size_t(end-p));auto block=p;p+=n;return block;
-        }
-        template<class T> T read(){T v;memcpy(&v,take(sizeof(T)),sizeof(T));return v;}
-        int delta(){
-            int v=read<BYTE>();
-            if(v&128)v=(v&127)|(read<BYTE>()<<7);
-            return (v>>1)^-(v&1);
-        }
-    };
+    template<class T> void loadProc(T& fn,const char* name){
+        fn=reinterpret_cast<T>(GetProcAddress(chakra,name));
+        check(fn!=nullptr);
+    }
 public:
     bool selected=true;
-    ~PhotoFrames(){if(token)Gdiplus::GdiplusShutdown(token);}
+    ~PhotoFrames(){
+        if(rt){
+            if(pSetCurrentContext)pSetCurrentContext(nullptr);
+            if(pDisposeRuntime)pDisposeRuntime(rt);
+        }
+        if(chakra)FreeLibrary(chakra);
+        if(token)Gdiplus::GdiplusShutdown(token);
+    }
     void init(){
         Gdiplus::GdiplusStartupInput startup;
         check(Gdiplus::GdiplusStartup(&token,&startup,nullptr)==Gdiplus::Ok);
-        tint(PhotoCoat{});
-    }
-private:
-    // Keep only the active silhouette and the two built-ins resident.
-    // Color and accessory edits can reuse those paths without unpacking.
-    void loadShape(int wanted){
-        check(wanted>=0&&wanted<16);
+
         auto resource=FindResource(nullptr,MAKEINTRESOURCE(103),RT_RCDATA);
         check(resource!=nullptr);
         auto src=static_cast<const BYTE*>(LockResource(LoadResource(nullptr,resource)));
         auto size=SizeofResource(nullptr,resource);
-        check(src&&size>8&&!memcmp(src,"CAT4",4));
+        check(src&&size>8&&!memcmp(src,"RIG1",4));
         DWORD raw;memcpy(&raw,src+4,4);
-        check(raw>12&&raw<=128*1024*1024);
-        std::vector<BYTE> unpacked(raw);
+        check(raw>12&&raw<=32*1024*1024);
+        std::vector<char> unpacked(raw);
         DECOMPRESSOR_HANDLE handle;
         check(CreateDecompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&handle));
         SIZE_T written=0;
@@ -116,71 +138,114 @@ private:
         CloseDecompressor(handle);
         check(ok&&written==raw);
 
-        Reader r{unpacked.data(),unpacked.data()+raw};
-        frames.clear();data.clear();
-        check(r.read<int>()==4&&r.read<int>()==2);
-        int groups=r.read<int>();
-        check(groups>0&&groups<=coatOffset);
-        frames.reserve(coatOffset*3);
-        data.reserve(raw/5);
-        for(int g=0;g<groups;g++){
-            int length=r.read<int>(),directions=r.read<int>(),count=r.read<int>();
-            check(directions>0&&directions<=coatOffset&&count>0&&count<=coatOffset/directions);
-            r.take(length);
-            for(int i=0;i<directions*count*18;i++){
-                Frame f{r.read<short>(),r.read<short>(),r.read<short>(),r.read<short>(),0,r.read<int>()};
-                check(f.w>0&&f.w<560&&f.h>0&&f.h<560&&f.length>0);
-                const BYTE* body=r.take(f.length);
-                if(i%18!=wanted&&i%18<16)continue;
-                f.offset=int(data.size());
-                data.insert(data.end(),body,body+f.length);
-                frames.push_back(f);
-            }
-        }
-        check(r.p==r.end&&frames.size()==coatOffset*3);
-        shape=wanted;
+        int wlen=MultiByteToWideChar(CP_UTF8,0,unpacked.data(),int(raw),nullptr,0);
+        check(wlen>0);
+        std::wstring script(wlen,L'\0');
+        check(MultiByteToWideChar(CP_UTF8,0,unpacked.data(),int(raw),&script[0],wlen)==wlen);
+
+        chakra=LoadLibraryW(L"chakra.dll");
+        check(chakra!=nullptr);
+        loadProc(pCreateRuntime,"JsCreateRuntime");
+        loadProc(pCreateContext,"JsCreateContext");
+        loadProc(pSetCurrentContext,"JsSetCurrentContext");
+        loadProc(pRunScript,"JsRunScript");
+        loadProc(pGetGlobalObject,"JsGetGlobalObject");
+        loadProc(pGetPropertyIdFromName,"JsGetPropertyIdFromName");
+        loadProc(pGetProperty,"JsGetProperty");
+        loadProc(pIntToNumber,"JsIntToNumber");
+        loadProc(pCallFunction,"JsCallFunction");
+        loadProc(pGetTypedArrayStorage,"JsGetTypedArrayStorage");
+        loadProc(pCollectGarbage,"JsCollectGarbage");
+        loadProc(pDisposeRuntime,"JsDisposeRuntime");
+
+        check(pCreateRuntime(0,nullptr,&rt)==0);
+        check(pCreateContext(rt,&ctx)==0);
+        check(pSetCurrentContext(ctx)==0);
+        void* res=nullptr;
+        check(pRunScript(script.c_str(),0,L"rig.js",&res)==0);
+        check(pGetGlobalObject(&global)==0);
+        void *catId=nullptr,*yarnId=nullptr;
+        check(pGetPropertyIdFromName(L"renderCat",&catId)==0);
+        check(pGetProperty(global,catId,&fnCat)==0&&fnCat!=nullptr);
+        check(pGetPropertyIdFromName(L"renderYarn",&yarnId)==0);
+        check(pGetProperty(global,yarnId,&fnYarn)==0&&fnYarn!=nullptr);
+
+        tint(PhotoCoat{});
     }
-public:
     void tint(const PhotoCoat& coat){
-        if(shape!=coat.shape)loadShape(coat.shape);
+        shape=coat.shape;
         accessory=coat.accessory;
         std::copy_n(coat.color,12,colors);
         colors[12]=coat.collar;colors[13]=coat.bell;colors[14]=0xfffce2;
     }
-    const Frame& at(int id)const{
-        int variant=id>=coatOffset?2:(selected?0:1);
-        return frames.at((id%coatOffset)*3+variant);
-    }
-    BYTE* decode(const Frame& f){
+    BYTE* decode(int id,Frame& out){
         using namespace Gdiplus;
-        pixels.assign(f.w*f.h,0);
+        void* res=nullptr;
+        if(id>=ball.first){
+            void* idxVal=nullptr;
+            check(pIntToNumber(id-ball.first,&idxVal)==0);
+            void* argv[2]={global,idxVal};
+            check(pCallFunction(fnYarn,argv,2,&res)==0);
+        }else{
+            int variant=id>=coatOffset?17:(selected?shape:16);
+            void *idVal=nullptr,*varVal=nullptr;
+            check(pIntToNumber(id%coatOffset,&idVal)==0);
+            check(pIntToNumber(variant,&varVal)==0);
+            void* argv[3]={global,idVal,varVal};
+            check(pCallFunction(fnCat,argv,3,&res)==0);
+        }
+        BYTE* buf=nullptr;unsigned int byteLen=0;int arrType=0,elemSize=0;
+        check(pGetTypedArrayStorage(res,&buf,&byteLen,&arrType,&elemSize)==0);
+        check(buf!=nullptr&&byteLen>=36);
+        const auto* u32=reinterpret_cast<const uint32_t*>(buf);
+        const auto* i32=reinterpret_cast<const int32_t*>(buf);
+        const auto* f32=reinterpret_cast<const float*>(buf);
+        int end=i32[0],fx=i32[1],fy=i32[2],fw=i32[3],fh=i32[4];
+        check(fw>0&&fw<600&&fh>0&&fh<600&&end>=9&&size_t(end)*4<=byteLen);
+        out={fx,fy,fw,fh,0,0};
+
+        pixels.assign(size_t(fw)*fh,0);
         auto dest=reinterpret_cast<BYTE*>(pixels.data());
-        Gdiplus::Bitmap surface(f.w,f.h,f.w*4,PixelFormat32bppPARGB,dest);
+        Gdiplus::Bitmap surface(fw,fh,fw*4,PixelFormat32bppPARGB,dest);
         Graphics g(&surface);
         check(g.SetSmoothingMode(SmoothingModeAntiAlias)==Ok);
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
+
+        float sAlpha=f32[5],sCx=f32[6],sCy=f32[7],sRx=f32[8];
+        if(sAlpha>0.f){
+            int a=std::clamp(int(std::round(0.035f*sAlpha*255.f)),1,255);
+            SolidBrush shadowBrush(Color(BYTE(a),0x10,0x12,0x20));
+            for(int j=0;j<3;j++){
+                float rx=sRx+j*4.f,ry=11.f+j*3.f;
+                check(g.FillEllipse(&shadowBrush,sCx-fx-rx,sCy-fy-ry,rx*2.f,ry*2.f)==Ok);
+            }
+        }
+
         std::unique_ptr<GraphicsPath> mask;
         bool clipped=false;
-        Reader r{data.data()+f.offset,data.data()+f.offset+f.length};
-        while(r.p<r.end){
-            DWORD argb=r.read<DWORD>();
-            int flags=r.read<BYTE>(),width=r.read<BYTE>(),paths=r.read<WORD>();
+        int i=9;
+        while(i<end){
+            DWORD argb=u32[i++];
+            DWORD flags=u32[i++];
+            float width=f32[i++];
+            DWORD parts=u32[i++];
             points.clear();types.clear();
-            for(int i=0;i<paths;i++){
-                int header=r.read<WORD>(),count=header&32767,x=0,y=0;
-                check(count>=2);
+            for(DWORD p=0;p<parts;p++){
+                DWORD hdr=u32[i++];
+                int count=int(hdr&0x7fffffff);
+                check(count>=2&&i+count*2<=end);
                 for(int j=0;j<count;j++){
-                    x+=r.delta();y+=r.delta();
-                    points.emplace_back(x/8.f-f.x,y/8.f-f.y);
+                    float px=f32[i++]-fx,py=f32[i++]-fy;
+                    points.emplace_back(px,py);
                     types.push_back(BYTE(j?PathPointTypeLine:PathPointTypeStart));
                 }
-                if(header&32768)types.back()|=PathPointTypeCloseSubpath;
+                if(hdr&0x80000000u)types.back()|=PathPointTypeCloseSubpath;
             }
             if(flags&4){
-                auto index=argb&0xffffff;
+                auto index=argb&0xffffffu;
                 check(index<15);
                 if((index==12&&accessory<1)||(index>=13&&accessory<2))continue;
-                argb=(argb&0xff000000)|colors[index];
+                argb=(argb&0xff000000u)|colors[index];
             }
             GraphicsPath path(points.data(),types.data(),int(points.size()),FillModeWinding);
             if(clipped!=bool(flags&1)){
@@ -188,8 +253,8 @@ public:
                 if(clipped)check(mask&&g.SetClip(mask.get())==Ok);
                 else check(g.ResetClip()==Ok);
             }
-            if(width){
-                Pen pen(Color(argb),width/8.f);
+            if(width>0.f){
+                Pen pen(Color(argb),width);
                 pen.SetLineJoin(LineJoinRound);
                 pen.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
                 check(g.DrawPath(&pen,&path)==Ok);
@@ -199,6 +264,7 @@ public:
             }
             if(flags&2)mask.reset(path.Clone());
         }
+        if((++renders&255)==0)pCollectGarbage(rt);
         return dest;
     }
 };

@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..\..\dist\native')
 try {
-    # Keep the portable pair below a tenth of the former 515,118,080 bytes.
+    # Enforce < 2 MiB portable pair budget (runtime rig + Chakra JIT).
     $bytes = (Get-Item .\JiuJiu.exe, .\JiuJiu.Settings.exe | Measure-Object Length -Sum).Sum
-    if ($bytes -gt 51511808) { throw "Portable app too large ($bytes bytes)" }
+    if ($bytes -gt 2097152) { throw "Portable app too large ($bytes bytes)" }
     Write-Output "PASS portable size ($bytes bytes)"
     & .\JiuJiu.Settings.exe --test @args | Out-Host
     Get-Content -Encoding UTF8 tests.txt

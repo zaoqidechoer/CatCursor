@@ -21,7 +21,7 @@ static void testActions(App& app,std::ofstream& out){
     require(app.keepArrow&&app.pointerMode(false)==0&&app.pointerMode(true)==0,"persistent system pointer, including drag");
     app.panel.prepare(app.control,pet,app.custom.name,app.keepArrow,app.soundOn,false);
     pet.atlas.invalidate();
-    for(int i=0;i<60;i++)pet.atlas.get(i,.5);
+    for(int i=0;i<70;i++)pet.atlas.get(i,.5);
     app.panel.preview();
     require(true,"quick panel avatar survives atlas cache eviction");
     app.command(7);
@@ -44,8 +44,8 @@ static void testActions(App& app,std::ofstream& out){
         dressed.color[11]==0x778899&&dressed.color[1]==0xd58240,"read paw mask and stripe mix");
     std::vector<std::vector<BYTE>> samples;
     auto remember=[&](int id){
-        const auto& f=pet.atlas.photo.at(id);
-        auto bytes=pet.atlas.photo.decode(f);
+        Frame f{};
+        auto bytes=pet.atlas.photo.decode(id,f);
         std::vector<BYTE> image(bytes,bytes+f.w*f.h*4);
         if(std::find(samples.begin(),samples.end(),image)==samples.end())samples.push_back(std::move(image));
     };
@@ -53,22 +53,39 @@ static void testActions(App& app,std::ofstream& out){
         dressed.shape=shape;
         pet.atlas.photo.tint(dressed);
         remember(black_sit.first);
-        for(int i=0;i<coatOffset;i++)pet.atlas.photo.decode(pet.atlas.photo.at(i));
     }
-    require(true,"all 25408 poses decode with collar and bell");
+    for(Clip c:{black_walk,black_run,black_idle,black_stretch,black_pawLeft,black_pawRight,black_pawBoth,
+        black_sit,black_lieDown,black_sleep,black_wake,black_roll,black_spinFall}){
+        for(int d=0;d<c.dirs;d++){
+            Frame f{};
+            pet.atlas.photo.decode(c.first+d*c.count,f);
+        }
+    }
+    for(int i=0;i<ball.count;i++){
+        Frame f{};
+        pet.atlas.photo.decode(ball.first+i,f);
+    }
+    require(true,"all 16 shapes, 13 clips, and 32 yarn poses decode with collar and bell");
     pet.atlas.photo.selected=false;
     remember(black_sit.first);remember(black_sit.first+coatOffset);
     require(samples.size()==18,"all 18 coat variants are distinct");
-    for(int i=0;i<2*coatOffset;i++)pet.atlas.photo.decode(pet.atlas.photo.at(i));
-    require(true,"all original black and orange poses decode");
+    for(Clip c:{black_walk,black_run,black_sit,black_sleep,black_roll,black_spinFall}){
+        Frame f{};
+        pet.atlas.photo.decode(c.first,f);
+        pet.atlas.photo.decode(c.first+coatOffset,f);
+    }
+    require(true,"original black and orange poses decode");
     pet.atlas.photo.selected=true;
     pet.atlas.photo.tint(app.custom);pet.atlas.invalidate();
     DeleteFileW(app.prefs.c_str());app.prefs=prefs;
     app.keepArrow=true;
-    for(int i=0;i<coatOffset;i++)pet.atlas.get(i,.39);
+    for(Clip c:{black_walk,black_run,black_idle,black_stretch,black_pawLeft,black_pawRight,black_pawBoth,
+        black_sit,black_lieDown,black_sleep,black_wake,black_roll,black_spinFall}){
+        for(int d=0;d<c.dirs;d++)pet.atlas.get(c.first+d*c.count,.39);
+    }
     require(coatOffset==1588,"all original poses for the photo coat");
     auto& yarnFrame=pet.atlas.get(ball.first,.39);
-    for(int i=0;i<60;i++)pet.atlas.get(i,.39);
+    for(int i=0;i<70;i++)pet.atlas.get(i,.39);
     require(yarnFrame.id==ball.first&&yarnFrame.scale==.39,"ball frame survives 60 cat frames");
     auto& catFrame=pet.atlas.get(black_sit.first,.39);
     for(int i=0;i<ball.count;i++)pet.atlas.get(ball.first+i,.39);

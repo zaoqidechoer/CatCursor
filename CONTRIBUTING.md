@@ -4,7 +4,7 @@
 
 ## 目录结构
 
-- `Windows/JiuJiu/`：Windows 自定义猫咪编辑器（WPF / C#）与 16 种体型动画烘焙脚本（`bake.cjs`、`paths.cjs`、`Checks.cs`）。
+- `Windows/JiuJiu/`：Windows 自定义猫咪编辑器（WPF / C#）与运行时骨架打包脚本（`pack_rig.cjs`、`Checks.cs`）。
 - `Windows/native/`：Windows 原生 C++ / Win32 桌宠主程序（`main.cpp`、`photo.h`、`graphics.h`、`quick_panel.h`、`pack.cpp` 等）。
 - `Resources/`：上游共享的猫咪骨骼动作与毛线球脚本（`cat.js`、`yarn.js`）。
 - `macOS/` & `main.swift`：上游 macOS 原生版源码与音效资源。
@@ -16,7 +16,7 @@
    ```powershell
    .\Windows\JiuJiu\build.ps1
    ```
-2. **快速增量构建**（仅修改 C++ 或 C# 编辑器、未修改 `bake.cjs` / `paths.cjs` 时）：
+2. **快速增量构建**（仅修改 C++ 或 C# 编辑器、未修改 `pack_rig.cjs` 时）：
    ```powershell
    .\Windows\JiuJiu\build.ps1 -Quick
    ```
@@ -31,6 +31,6 @@
 
 ## 协作约定
 
-- **保持上游骨架兼容**：尽量不要直接修改 `Resources/cat.js`，自定义猫咪的体型与花纹扩展统一放在 `Windows/JiuJiu/bake.cjs`，确保原版黑猫、橘猫与 macOS 版行为不受影响。
+- **保持上游骨架兼容**：尽量不要直接修改 `Resources/cat.js`，自定义猫咪的体型与花纹扩展统一放在 `Windows/JiuJiu/pack_rig.cjs`，确保原版黑猫、橘猫与 macOS 版行为不受影响。
 - **附带测试**：每次改动代码后，请同步在 `Windows/JiuJiu/Checks.cs` 或 `Windows/native/photo_tests.inl` 中补充测试，并确保 `.\Windows\JiuJiu\test.ps1` 全部通过。
 - **严格保护本地隐私**：禁止添加任何网络请求、遥测上报、照片路径持久化或鼠标轨迹落盘逻辑。

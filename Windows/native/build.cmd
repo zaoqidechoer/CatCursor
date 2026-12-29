@@ -15,11 +15,13 @@ if /i "%2"=="photo" (
   set DEFINE=/DJIUJIU
 )
 if /i not "%1"=="quick" (
-  call npm ci --no-audit --no-fund || exit /b 1
-  node bake.cjs "%OUT%" %PHOTO% || exit /b 1
   if defined PHOTO (
+    node ..\JiuJiu\pack_rig.cjs "%OUT%" || exit /b 1
     cl /nologo /O2 /std:c++17 /EHsc /MT /W4 /Fo"%OUT%\pack.obj" /Fe"%OUT%\pack.exe" pack.cpp cabinet.lib || exit /b 1
-    "%OUT%\pack.exe" "%OUT%\motion.raw" "%OUT%\motion.bin" || exit /b 1
+    "%OUT%\pack.exe" "%OUT%\rig.raw" "%OUT%\rig.bin" RIG1 || exit /b 1
+  ) else (
+    call npm ci --no-audit --no-fund || exit /b 1
+    node bake.cjs "%OUT%" || exit /b 1
   )
 )
 rc /nologo %DEFINE% /fo "%OUT%\app.res" app.rc || exit /b 1
