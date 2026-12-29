@@ -17,6 +17,10 @@ if /i "%2"=="photo" (
 if /i not "%1"=="quick" (
   call npm ci --no-audit --no-fund || exit /b 1
   node bake.cjs "%OUT%" %PHOTO% || exit /b 1
+  if defined PHOTO (
+    cl /nologo /O2 /std:c++17 /EHsc /MT /W4 /Fo"%OUT%\pack.obj" /Fe"%OUT%\pack.exe" pack.cpp cabinet.lib || exit /b 1
+    "%OUT%\pack.exe" "%OUT%\motion.raw" "%OUT%\motion.bin" || exit /b 1
+  )
 )
 rc /nologo %DEFINE% /fo "%OUT%\app.res" app.rc || exit /b 1
 cl /nologo %DEFINE% /O2 /std:c++17 /utf-8 /W4 /EHsc /MT /DUNICODE /D_UNICODE /I"%OUT%" /Fo"%OUT%\main.obj" /Fe"%OUT%\%NAME%.exe" main.cpp "%OUT%\app.res" user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib shcore.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO /OPT:REF /OPT:ICF

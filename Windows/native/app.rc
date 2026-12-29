@@ -1,8 +1,10 @@
 #include <windows.h>
 101 ICON "../../Assets/AppIcon.ico"
-102 RCDATA "../../dist/native/frames.bin"
 #ifdef JIUJIU
-103 RCDATA "../../dist/native/jiujiu.bin"
+102 RCDATA "../../dist/native/yarn.bin"
+103 RCDATA "../../dist/native/motion.bin"
+#else
+102 RCDATA "../../dist/native/frames.bin"
 #endif
 1 RT_MANIFEST "../app.manifest"
 1 VERSIONINFO

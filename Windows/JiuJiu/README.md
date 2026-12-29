@@ -44,15 +44,17 @@
 
 ## 构建和验证
 
-在项目根目录使用 PowerShell，安装 Visual Studio 2022 的 C++ 桌面工具、Windows SDK、Node.js 与 npm。构建入口调用原版 Windows/native/build.cmd 的 photo 选项。第一次构建会下载锁定的 Canvas 依赖。仅变更 C++ 或编辑器时可以使用 -Quick 复用动作素材。更改 bake.cjs 或素材版本时需要完整构建。16 套动作分批生成，完整构建会花几分钟。
+在项目根目录使用 PowerShell，安装 Visual Studio 2022 的 C++ 桌面工具、Windows SDK、Node.js 与 npm。构建入口调用原版 Windows/native/build.cmd 的 photo 选项。第一次构建会下载锁定的 Canvas 依赖。仅变更 C++ 或编辑器时可以使用 -Quick 复用动作素材。更改 bake.cjs、paths.cjs 或素材版本时需要完整构建。完整构建会花几分钟。
 
 ```powershell
 .\Windows\JiuJiu\build.ps1
 .\Windows\JiuJiu\test.ps1
 ```
 
-产物在 dist/native。原版 bake.cjs 每生成一帧黑猫，就将同一个姿势传给照片着色模块。自定义猫咪的 16 × 1,588 个姿势、32 个毛线球帧和颜色表由原版资源编译流程嵌入。编辑器读取同一份资源。单独执行 Windows/native/build.cmd 仍可生成普通黑猫、橘猫版本。
+产物在 dist/native。发布时只需两个 EXE、说明和许可证。无需附带构建目录、单独的动画文件或运行库安装包。
 
-测试使用独立临时设置验证照片编辑器。可传入两张橘白猫照片的绝对路径做额外验证。主程序 --self-test 使用模拟坐标测试原生窗口、动作、拖动与皮肤切换，不注册真实鼠标输入或替换指针。测试和性能记录保存在 dist/native 中。
+自定义猫咪的 16 × 1,588 个姿势和原版黑猫、橘猫共享同一套动作时间与方向。构建时记录轮廓和颜色区域，通过 Windows 自带的压缩功能打包，连同 32 帧毛线球嵌入主程序。编辑器直接读取同一份数据。主程序解压后只保留当前体型与两只内置猫的绘图数据，按需绘制并缓存。边缘和脚下阴影与旧版略有差别。单独执行 Windows/native/build.cmd 仍可生成普通黑猫、橘猫版本。
+
+测试检查两个 EXE 总大小不超过原版本的十分之一（51,511,808 字节），并使用独立临时设置验证照片编辑器。可传入两张橘白猫照片的绝对路径做额外验证。主程序 --self-test 使用模拟坐标测试原生窗口、动作、拖动与皮肤切换，不注册真实鼠标输入或替换指针。测试和性能记录保存在 dist/native 中。
 
 基于 https://github.com/SpaceX-Vision/CatCursor 的 f493f46，沿用 MIT 许可证，见 LICENSE。

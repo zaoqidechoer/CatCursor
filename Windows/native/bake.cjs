@@ -1,5 +1,5 @@
-/* Bake the same rig used by macOS. The Windows executable needs only the
-   cropped PNG frames and their offsets, never Node or a browser. */
+/* Bake the same rig used by macOS. The photo build records cat paths,
+   while the original build and yarn use cropped PNG frames. */
 const {createCanvas} = require('@napi-rs/canvas');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -57,12 +57,13 @@ for(const coat of ['black','orange']) {
             const pose=key==='stretch'?CatClips.stretchAt(t,24):c.pose(t,yaw);
             pose.root.yaw+=yaw;
             if(key==='sleep')pose.fx.phase=t;
-            capture(g=>CatRig.draw(g,pose,{coat}));
+            if(photo){table.push([0,0,0,0,0,0]);frames.push(Buffer.alloc(0));}
+            else capture(g=>CatRig.draw(g,pose,{coat}));
             if(custom)photo.capture(pose);
         });
     }
 }
-if(photo)photo.save(path.join(out,'jiujiu.bin'));
+if(photo)photo.save(path.join(out,'motion.raw'));
 yarn.bounds(-500,1000,-500,500,1,true);
 const b=yarn.b;
 b.x=b.z=0;
@@ -78,6 +79,6 @@ table.forEach((row,i)=>{
     row[4]=offset;offset+=row[5];
     row.forEach((v,j)=>bytes.writeInt32LE(v,i*24+j*4));
 });
-fs.writeFileSync(path.join(out,'frames.bin'),Buffer.concat([bytes,...frames]));
+fs.writeFileSync(path.join(out,photo?'yarn.bin':'frames.bin'),Buffer.concat([bytes,...frames]));
 fs.writeFileSync(path.join(out,'clips.h'),header.join('\n'));
 console.log(frames.length,'frames,',offset,'bytes');

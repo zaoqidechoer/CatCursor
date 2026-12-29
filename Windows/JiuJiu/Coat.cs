@@ -1,4 +1,6 @@
 using System;
+using SD=System.Drawing;
+using D2=System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -145,8 +147,8 @@ sealed class Photo {
 
 sealed class Atlas {
     public sealed class Frame {
-        public int X,Y,W,H,Length,Extra;
-        public long Offset;
+        public int X,Y,W,H,Length;
+        public int Offset;
     }
     sealed class Clip {
         public int Directions,Count;
@@ -159,7 +161,10 @@ sealed class Atlas {
     [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
     [DllImport("kernel32.dll")] static extern int SizeofResource(IntPtr module, IntPtr resource);
     [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
-    static Stream ReadFrames(int shape) {
+    [DllImport("cabinet.dll")] static extern bool CreateDecompressor(uint algorithm,IntPtr allocator,out IntPtr handle);
+    [DllImport("cabinet.dll")] static extern bool Decompress(IntPtr handle,IntPtr src,UIntPtr length,[Out] byte[] dst,UIntPtr capacity,out UIntPtr used);
+    [DllImport("cabinet.dll")] static extern bool CloseDecompressor(IntPtr handle);
+    static byte[] ReadFrames() {
         string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe");
         var module=LoadLibraryEx(path,IntPtr.Zero,2);
         if(module==IntPtr.Zero)throw new FileNotFoundException(path);
@@ -169,104 +174,125 @@ sealed class Atlas {
             long total=SizeofResource(module,resource);
             var pixels=LockResource(LoadResource(module,resource));
             if(pixels==IntPtr.Zero)throw new InvalidDataException();
-            var lengths=new int[16];
-            if(total<64)throw new InvalidDataException();
-            Marshal.Copy(pixels,lengths,0,16);
-            if(lengths.Any(n=>n<16)||lengths.Sum(n=>(long)n)+64!=total)throw new InvalidDataException();
-            var bytes=new byte[lengths[shape]];
-            Marshal.Copy(IntPtr.Add(pixels,64+lengths.Take(shape).Sum()),bytes,0,bytes.Length);
-            return new MemoryStream(bytes,false);
+            if(total<=8||Marshal.ReadInt32(pixels)!=0x34544143)throw new InvalidDataException("Expected CAT4");
+            int size=Marshal.ReadInt32(pixels,4);
+            if(size<=12||size>128*1024*1024)throw new InvalidDataException();
+            var bytes=new byte[size];
+            IntPtr handle;
+            if(!CreateDecompressor(4,IntPtr.Zero,out handle))throw new InvalidDataException();
+            try {
+                UIntPtr written;
+                if(!Decompress(handle,IntPtr.Add(pixels,8),(UIntPtr)(total-8),bytes,(UIntPtr)size,out written)
+                    ||written.ToUInt64()!=(ulong)size)throw new InvalidDataException();
+                return bytes;
+            } finally {CloseDecompressor(handle);}
         } finally {FreeLibrary(module);}
     }
-    Stream data;
-    int currentShape=-1,accessory;
-    uint collar,bell;
-    readonly Dictionary<string,Clip> clips=new Dictionary<string,Clip>();
+    readonly byte[] data=ReadFrames();
+    readonly Dictionary<string,Clip>[] shapes=new Dictionary<string,Clip>[16];
+    Dictionary<string,Clip> clips;
     readonly Dictionary<Frame,BitmapSource> cache=new Dictionary<Frame,BitmapSource>();
     readonly Queue<Frame> fifo=new Queue<Frame>();
-    byte[] recipes;
     uint[] palette;
-    byte[] packets;
-    uint[] pixels;
+    readonly uint[] pixels;
+    int accessory;
     Frame last;
     public int Count,Scale;
-    public Atlas(Coat c){Reset(c);}
-    void LoadShape(int shape){
-        data=ReadFrames(shape);
-        clips.Clear();Count=0;lastPaint=null;currentShape=shape;
-        var r=new BinaryReader(data);
-        if(r.ReadInt32()!=3)throw new InvalidDataException("Rebuild the animation atlas");
-        Scale=r.ReadInt32();
-        palette=new uint[r.ReadInt32()+1];
-        recipes=r.ReadBytes((palette.Length-1)*16);
-        int total=r.ReadInt32(),maxBytes=0,maxPixels=0;
-        for(int i=0;i<total;i++){
-            int length=r.ReadInt32();
-            var clip=new Clip{Directions=r.ReadInt32(),Count=r.ReadInt32()};
-            var key=System.Text.Encoding.ASCII.GetString(r.ReadBytes(length));
-            clip.Frames=new Frame[clip.Directions*clip.Count];
-            for(int j=0;j<clip.Frames.Length;j++) {
-                var frame=new Frame{X=r.ReadInt32(),Y=r.ReadInt32(),W=r.ReadInt32(),H=r.ReadInt32(),Length=r.ReadInt32(),Extra=r.ReadInt32()};
-                frame.Offset=data.Position;
-                data.Position+=frame.Length+frame.Extra;clip.Frames[j]=frame;Count++;
-                maxBytes=Math.Max(maxBytes,frame.Length+frame.Extra);
-                maxPixels=Math.Max(maxPixels,frame.W*frame.H);
+    public Atlas(Coat c){
+        for(int s=0;s<16;s++)shapes[s]=new Dictionary<string,Clip>();
+        int maxPixels=0;
+        using(var r=new BinaryReader(new MemoryStream(data,false))){
+            if(r.ReadInt32()!=4)throw new InvalidDataException("Rebuild the animation atlas");
+            Scale=r.ReadInt32();
+            int total=r.ReadInt32();
+            for(int i=0;i<total;i++){
+                int length=r.ReadInt32(),directions=r.ReadInt32(),count=r.ReadInt32();
+                if(directions<1||count<1||directions>1588/count)throw new InvalidDataException();
+                var key=System.Text.Encoding.ASCII.GetString(r.ReadBytes(length));
+                foreach(var shape in shapes)
+                    shape.Add(key,new Clip{Directions=directions,Count=count,Frames=new Frame[directions*count]});
+                Count+=directions*count;
+                // The final two variants in each pose are the built-in cats.
+                for(int j=0;j<directions*count;j++)for(int s=0;s<18;s++){
+                    var f=new Frame{X=r.ReadInt16(),Y=r.ReadInt16(),W=r.ReadInt16(),H=r.ReadInt16(),Length=r.ReadInt32()};
+                    if(f.W<1||f.W>=560||f.H<1||f.H>=560||f.Length<=0)throw new InvalidDataException();
+                    f.Offset=(int)r.BaseStream.Position;
+                    r.BaseStream.Position+=f.Length;
+                    if(s<16)shapes[s][key].Frames[j]=f;
+                    maxPixels=Math.Max(maxPixels,f.W*f.H);
+                }
             }
-            clips.Add(key,clip);
+            if(r.BaseStream.Position!=data.Length)throw new InvalidDataException();
         }
-        if(data.Position!=data.Length)throw new InvalidDataException();
-        packets=new byte[maxBytes];pixels=new uint[maxPixels];
+        pixels=new uint[maxPixels];
+        Reset(c);
     }
-    Color[] lastPaint;
     public int Recolors {get;private set;}
     static uint Packed(Color c){return (uint)(c.R<<16|c.G<<8|c.B);}
     public void Reset(Coat c) {
-        if(currentShape!=c.Shape)LoadShape(c.Shape);
-        var paint=c.Pigments();
-        if(lastPaint!=null&&lastPaint.SequenceEqual(paint)&&accessory==c.Accessory&&
-            collar==Packed(c.Collar)&&bell==Packed(c.Bell))return;
-        accessory=c.Accessory;collar=Packed(c.Collar);bell=Packed(c.Bell);
-        lastPaint=paint;
+        var paint=c.Pigments().Select(Packed).Concat(new[]{Packed(c.Collar),Packed(c.Bell),0xfffce2u}).ToArray();
+        if(clips==shapes[c.Shape]&&accessory==c.Accessory&&palette.SequenceEqual(paint))return;
+        clips=shapes[c.Shape];accessory=c.Accessory;palette=paint;
         Recolors++;
-        for(int i=0,k=1;i<recipes.Length;i+=16,k++){
-            int a=recipes[i+3],r=recipes[i]*255,g=recipes[i+1]*255,b=recipes[i+2]*255;
-            for(int j=0;j<12;j++){
-                int w=recipes[i+4+j];r+=paint[j].R*w;g+=paint[j].G*w;b+=paint[j].B*w;
-            }
-            palette[k]=(uint)(a<<24|Math.Min(a,r/255)<<16|Math.Min(a,g/255)<<8|Math.Min(a,b/255));
-        }
         last=null;cache.Clear();fifo.Clear();
     }
-    // Returned pixels belong to the atlas until the next decode. No GZip,
-    // WPF object construction or per-pixel tint computation in the hot path.
+    int Delta(ref int i){
+        int v=data[i++];
+        if((v&128)!=0)v=(v&127)|(data[i++]<<7);
+        return (v>>1)^-(v&1);
+    }
+    void Paint(SD.Graphics g,Frame frame){
+        g.SmoothingMode=D2.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode=D2.PixelOffsetMode.Half;
+        bool clipped=false;
+        using(var mask=new D2.GraphicsPath(D2.FillMode.Winding)){
+            int i=frame.Offset,end=i+frame.Length;
+            while(i<end){
+                uint argb=BitConverter.ToUInt32(data,i);i+=4;
+                int flags=data[i++],width=data[i++],parts=BitConverter.ToUInt16(data,i);i+=2;
+                using(var path=new D2.GraphicsPath(D2.FillMode.Winding)){
+                    for(int p=0;p<parts;p++){
+                        int header=BitConverter.ToUInt16(data,i);i+=2;
+                        var points=new SD.PointF[header&32767];
+                        int x=0,y=0;
+                        for(int j=0;j<points.Length;j++){
+                            x+=Delta(ref i);y+=Delta(ref i);
+                            points[j]=new SD.PointF(x/8f-frame.X,y/8f-frame.Y);
+                        }
+                        path.StartFigure();path.AddLines(points);
+                        if((header&32768)!=0)path.CloseFigure();
+                    }
+                    if((flags&4)!=0){
+                        uint slot=argb&0xffffff;
+                        if((slot==12&&accessory<1)||(slot>=13&&accessory<2))continue;
+                        argb=(argb&0xff000000)|palette[slot];
+                    }
+                    if(clipped!=((flags&1)!=0)){
+                        clipped=!clipped;
+                        if(clipped)g.SetClip(mask);else g.ResetClip();
+                    }
+                    var color=SD.Color.FromArgb(unchecked((int)argb));
+                    if(width==0){
+                        using(var brush=new SD.SolidBrush(color))g.FillPath(brush,path);
+                    }else using(var pen=new SD.Pen(color,width/8f)){
+                        pen.LineJoin=D2.LineJoin.Round;
+                        pen.StartCap=pen.EndCap=D2.LineCap.Round;
+                        g.DrawPath(pen,path);
+                    }
+                    if((flags&2)!=0){mask.Reset();mask.FillMode=D2.FillMode.Winding;mask.AddPath(path,false);}
+                }
+            }
+            if(i!=end)throw new InvalidDataException();
+        }
+    }
     public uint[] Decode(Frame frame) {
         if(last==frame)return pixels;
-        data.Position=frame.Offset;
-        int bytes=frame.Length+(accessory==0?0:frame.Extra);
-        if(data.Read(packets,0,bytes)!=bytes)throw new EndOfStreamException();
-        int i=0,k=0;
-        while(i<frame.Length){
-            int tag=packets[i++],end=k+(tag&127);
-            if(tag>=128){
-                uint pixel=palette[packets[i]|packets[i+1]<<8];i+=2;
-                while(k<end)pixels[k++]=pixel;
-            }else{
-                while(k<end){pixels[k++]=palette[packets[i]|packets[i+1]<<8];i+=2;}
-            }
-        }
-        if(k!=frame.W*frame.H||i!=frame.Length)throw new InvalidDataException();
-        for(;i<bytes;i+=6){
-            int pos=BitConverter.ToInt32(packets,i),part=packets[i+4];
-            if(part>1&&accessory<2)continue;
-            uint color=part==1?collar:part==2?bell:0xfffce2u;
-            uint src=pixels[pos],opacity=packets[i+5],alpha=src>>24;
-            uint dst=src&0xff000000;
-            for(int shift=0;shift<24;shift+=8){
-                uint x=(src>>shift)&255,y=(color>>shift)&255;
-                dst|=((x*(255-opacity)+y*alpha*opacity/255)/255)<<shift;
-            }
-            pixels[pos]=dst;
-        }
+        Array.Clear(pixels,0,frame.W*frame.H);
+        var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
+        try {
+            using(var surface=new SD.Bitmap(frame.W,frame.H,frame.W*4,SD.Imaging.PixelFormat.Format32bppPArgb,pin.AddrOfPinnedObject()))
+            using(var g=SD.Graphics.FromImage(surface))Paint(g,frame);
+        } finally {pin.Free();}
         last=frame;
         return pixels;
     }

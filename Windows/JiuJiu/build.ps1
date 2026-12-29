@@ -2,14 +2,9 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     $mode = 'full'
-    if ($args -contains '-Quick' -and (Test-Path ..\..\dist\native\jiujiu.bin)) {
-        $bin = [IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path ..\..\dist\native\jiujiu.bin)))
-        try {
-            if ($bin.BaseStream.Length -gt 68) {
-                $bin.BaseStream.Position = 64
-                if ($bin.ReadInt32() -eq 3) { $mode = 'quick' }
-            }
-        } finally { $bin.Dispose() }
+    if ($args -contains '-Quick' -and (Test-Path ..\..\dist\native\motion.bin) -and
+        (Test-Path ..\..\dist\native\yarn.bin) -and (Test-Path ..\..\dist\native\clips.h)) {
+        $mode = 'quick'
     }
     & ..\native\build.cmd $mode photo
     if ($LASTEXITCODE) { throw 'CatCursor native build failed' }

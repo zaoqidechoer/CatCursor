@@ -66,7 +66,7 @@ public:
         const Frame* frame=reinterpret_cast<const Frame*>(bytes)+id;
         ComPtr<IWICBitmapSource> source;
 #ifdef JIUJIU
-        if(photo.selected && id<coatOffset){
+        if(id<ball.first){
             frame=&photo.at(id);
             ComPtr<IWICBitmap> image;
             hr(factory->CreateBitmapFromMemory(frame->w,frame->h,GUID_WICPixelFormat32bppPBGRA,

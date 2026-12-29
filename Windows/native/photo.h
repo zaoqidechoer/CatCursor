@@ -56,103 +56,149 @@ struct PhotoCoat {
     }
 };
 
+#include <memory>
+#include <compressapi.h>
+using std::min;
+using std::max;
+#include <gdiplus.h>
+#pragma comment(lib,"cabinet.lib")
+#pragma comment(lib,"gdiplus.lib")
+
+// CAT4 stores the 16 silhouettes and two original coats together per pose.
+// Only uncached poses need to be rasterized. Yarn still uses WIC.
 class PhotoFrames {
     std::vector<Frame> frames;
-    std::vector<DWORD> palette,pixels;
-    const BYTE *base=nullptr,*recipes=nullptr;
-    std::vector<int> overlays;
-    const BYTE* archive=nullptr;
-    int offsets[17]{},current=-1,accessory=0;
-    unsigned collar=0,bell=0;
+    std::vector<BYTE> data;
+    std::vector<DWORD> pixels;
+    std::vector<Gdiplus::PointF> points;
+    std::vector<BYTE> types;
+    ULONG_PTR token=0;
+    int shape=-1,accessory=0;
+    unsigned colors[15]{};
+
+    struct Reader {
+        const BYTE *p,*end;
+        const BYTE* take(size_t n){
+            check(n<=size_t(end-p));auto block=p;p+=n;return block;
+        }
+        template<class T> T read(){T v;memcpy(&v,take(sizeof(T)),sizeof(T));return v;}
+        int delta(){
+            int v=read<BYTE>();
+            if(v&128)v=(v&127)|(read<BYTE>()<<7);
+            return (v>>1)^-(v&1);
+        }
+    };
 public:
     bool selected=true;
+    ~PhotoFrames(){if(token)Gdiplus::GdiplusShutdown(token);}
     void init(){
-        auto resource=FindResource(nullptr,MAKEINTRESOURCE(103),RT_RCDATA);
-        check(resource!=nullptr);
-        archive=static_cast<const BYTE*>(LockResource(LoadResource(nullptr,resource)));
-        auto size=SizeofResource(nullptr,resource);
-        check(archive&&size>=64);
-        offsets[0]=64;
-        for(int i=0;i<16;i++){
-            int bytes;memcpy(&bytes,archive+4*i,4);
-            check(bytes>=16&&unsigned(bytes)<=size-offsets[i]);
-            offsets[i+1]=offsets[i]+bytes;
-        }
-        check(unsigned(offsets[16])==size);
+        Gdiplus::GdiplusStartupInput startup;
+        check(Gdiplus::GdiplusStartup(&token,&startup,nullptr)==Gdiplus::Ok);
         tint(PhotoCoat{});
     }
-    void loadShape(int shape){
-        check(shape>=0&&shape<16);
-        current=shape;frames.clear();overlays.clear();
-        base=archive+offsets[shape];
-        auto p=base,end=archive+offsets[shape+1];
-        auto take=[&](size_t n){check(n<=size_t(end-p));auto block=p;p+=n;return block;};
-        auto number=[&](){int value;memcpy(&value,take(4),4);return value;};
-        check(number()==3 && number()==2);
-        int colors=number();check(colors>0&&colors<=65535);
-        recipes=take(colors*16);palette.resize(colors+1);
-        int groups=number();
+private:
+    // Keep only the active silhouette and the two built-ins resident.
+    // Color and accessory edits can reuse those paths without unpacking.
+    void loadShape(int wanted){
+        check(wanted>=0&&wanted<16);
+        auto resource=FindResource(nullptr,MAKEINTRESOURCE(103),RT_RCDATA);
+        check(resource!=nullptr);
+        auto src=static_cast<const BYTE*>(LockResource(LoadResource(nullptr,resource)));
+        auto size=SizeofResource(nullptr,resource);
+        check(src&&size>8&&!memcmp(src,"CAT4",4));
+        DWORD raw;memcpy(&raw,src+4,4);
+        check(raw>12&&raw<=128*1024*1024);
+        std::vector<BYTE> unpacked(raw);
+        DECOMPRESSOR_HANDLE handle;
+        check(CreateDecompressor(COMPRESS_ALGORITHM_XPRESS_HUFF,nullptr,&handle));
+        SIZE_T written=0;
+        bool ok=Decompress(handle,const_cast<BYTE*>(src+8),size-8,unpacked.data(),raw,&written)!=0;
+        CloseDecompressor(handle);
+        check(ok&&written==raw);
+
+        Reader r{unpacked.data(),unpacked.data()+raw};
+        frames.clear();data.clear();
+        check(r.read<int>()==4&&r.read<int>()==2);
+        int groups=r.read<int>();
+        check(groups>0&&groups<=coatOffset);
+        frames.reserve(coatOffset*3);
+        data.reserve(raw/5);
         for(int g=0;g<groups;g++){
-            int length=number(),directions=number(),count=number();
-            take(length);
-            for(int i=0;i<directions*count;i++){
-                Frame f{number(),number(),number(),number(),0,number()};
-                check(f.w>0&&f.w<560&&f.h>0&&f.h<560);
-                int extra=number();
-                check(extra>=0&&extra%6==0);
-                f.offset=int(take(f.length)-base);
-                take(extra);overlays.push_back(extra);
+            int length=r.read<int>(),directions=r.read<int>(),count=r.read<int>();
+            check(directions>0&&directions<=coatOffset&&count>0&&count<=coatOffset/directions);
+            r.take(length);
+            for(int i=0;i<directions*count*18;i++){
+                Frame f{r.read<short>(),r.read<short>(),r.read<short>(),r.read<short>(),0,r.read<int>()};
+                check(f.w>0&&f.w<560&&f.h>0&&f.h<560&&f.length>0);
+                const BYTE* body=r.take(f.length);
+                if(i%18!=wanted&&i%18<16)continue;
+                f.offset=int(data.size());
+                data.insert(data.end(),body,body+f.length);
                 frames.push_back(f);
             }
         }
-        check(p==end&&frames.size()==coatOffset);
+        check(r.p==r.end&&frames.size()==coatOffset*3);
+        shape=wanted;
     }
+public:
     void tint(const PhotoCoat& coat){
-        if(current!=coat.shape)loadShape(coat.shape);
-        accessory=coat.accessory;collar=coat.collar;bell=coat.bell;
-        for(size_t i=1;i<palette.size();++i){
-            const auto p=recipes+(i-1)*16;
-            unsigned r=p[0]*255,g=p[1]*255,b=p[2]*255,a=p[3];
-            for(int j=0;j<12;j++){
-                unsigned w=p[4+j],v=coat.color[j];
-                r+=w*(v>>16);g+=w*((v>>8)&255);b+=w*(v&255);
-            }
-            palette[i]=(a<<24)|(std::min(a,r/255)<<16)|(std::min(a,g/255)<<8)|std::min(a,b/255);
-        }
+        if(shape!=coat.shape)loadShape(coat.shape);
+        accessory=coat.accessory;
+        std::copy_n(coat.color,12,colors);
+        colors[12]=coat.collar;colors[13]=coat.bell;colors[14]=0xfffce2;
     }
-    const Frame& at(int index)const{return frames.at(index);}
+    const Frame& at(int id)const{
+        int variant=id>=coatOffset?2:(selected?0:1);
+        return frames.at((id%coatOffset)*3+variant);
+    }
     BYTE* decode(const Frame& f){
-        pixels.resize(f.w*f.h);
-        auto src=base+f.offset,end=src+f.length;
-        size_t pos=0;
-        auto color=[&](){
-            check(end-src>=2);
-            auto index=src[0]+256*src[1];src+=2;return palette.at(index);
-        };
-        while(src<end){
-            unsigned tag=*src++,count=tag&127;
-            check(count&&pos+count<=pixels.size());
-            if(tag&128)std::fill_n(pixels.data()+pos,count,color());
-            else for(unsigned j=0;j<count;j++)pixels[pos+j]=color();
-            pos+=count;
-        }
-        check(pos==pixels.size());
-        if(accessory){
-            const auto stop=end+overlays.at(&f-frames.data());
-            for(;src<stop;src+=6){
-                unsigned index;memcpy(&index,src,4);
-                int part=src[4];
-                if(part>1&&accessory<2)continue;
-                unsigned paint=part==1?collar:part==2?bell:0xfffce2u;
-                unsigned pixel=pixels.at(index),opacity=src[5],alpha=pixel>>24;
-                unsigned dest=pixel&0xff000000;
-                for(int shift=0;shift<24;shift+=8){
-                    unsigned x=(pixel>>shift)&255,y=(paint>>shift)&255;
-                    dest|=((x*(255-opacity)+y*alpha*opacity/255)/255)<<shift;
+        using namespace Gdiplus;
+        pixels.assign(f.w*f.h,0);
+        auto dest=reinterpret_cast<BYTE*>(pixels.data());
+        Gdiplus::Bitmap surface(f.w,f.h,f.w*4,PixelFormat32bppPARGB,dest);
+        Graphics g(&surface);
+        check(g.SetSmoothingMode(SmoothingModeAntiAlias)==Ok);
+        g.SetPixelOffsetMode(PixelOffsetModeHalf);
+        std::unique_ptr<GraphicsPath> mask;
+        bool clipped=false;
+        Reader r{data.data()+f.offset,data.data()+f.offset+f.length};
+        while(r.p<r.end){
+            DWORD argb=r.read<DWORD>();
+            int flags=r.read<BYTE>(),width=r.read<BYTE>(),paths=r.read<WORD>();
+            points.clear();types.clear();
+            for(int i=0;i<paths;i++){
+                int header=r.read<WORD>(),count=header&32767,x=0,y=0;
+                check(count>=2);
+                for(int j=0;j<count;j++){
+                    x+=r.delta();y+=r.delta();
+                    points.emplace_back(x/8.f-f.x,y/8.f-f.y);
+                    types.push_back(BYTE(j?PathPointTypeLine:PathPointTypeStart));
                 }
-                pixels[index]=dest;
+                if(header&32768)types.back()|=PathPointTypeCloseSubpath;
             }
+            if(flags&4){
+                auto index=argb&0xffffff;
+                check(index<15);
+                if((index==12&&accessory<1)||(index>=13&&accessory<2))continue;
+                argb=(argb&0xff000000)|colors[index];
+            }
+            GraphicsPath path(points.data(),types.data(),int(points.size()),FillModeWinding);
+            if(clipped!=bool(flags&1)){
+                clipped=!clipped;
+                if(clipped)check(mask&&g.SetClip(mask.get())==Ok);
+                else check(g.ResetClip()==Ok);
+            }
+            if(width){
+                Pen pen(Color(argb),width/8.f);
+                pen.SetLineJoin(LineJoinRound);
+                pen.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+                check(g.DrawPath(&pen,&path)==Ok);
+            }else{
+                SolidBrush brush{Color(argb)};
+                check(g.FillPath(&brush,&path)==Ok);
+            }
+            if(flags&2)mask.reset(path.Clone());
         }
-        return reinterpret_cast<BYTE*>(pixels.data());
+        return dest;
     }
 };
