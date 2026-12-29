@@ -84,6 +84,37 @@ static class Checks {
         Check(shapes.Count==16,"16 unique silhouettes with all 25408 poses");
         Save(scene,"variants",960,520);
     }
+    static int DiffPixels(Atlas atlas,Coat a,Coat b,string action,double angle,double progress){
+        atlas.Reset(a);
+        var f1=atlas.Select(action,angle,progress);
+        var p1=(uint[])atlas.Decode(f1).Clone();
+        atlas.Reset(b);
+        var f2=atlas.Select(action,angle,progress);
+        var p2=atlas.Decode(f2);
+        if(f1.W!=f2.W||f1.H!=f2.H||f1.X!=f2.X||f1.Y!=f2.Y)return int.MaxValue;
+        int diff=0;
+        for(int i=0;i<f1.W*f1.H;i++)if(p1[i]!=p2[i])diff++;
+        return diff;
+    }
+    static void CheckMarkings(Atlas atlas){
+        foreach(int shape in new[]{0,1,3}){
+            var withBib=new Coat{Shape=shape,Bib=true,Socks=false,Stripes=false,Blaze=false,Accessory=0};
+            var noBib=new Coat{Shape=shape,Bib=false,Socks=false,Stripes=false,Blaze=false,Accessory=0};
+            Check(DiffPixels(atlas,withBib,noBib,"walk",Math.PI,0.23)==0,"no bib bleed on back view shape "+shape);
+            Check(DiffPixels(atlas,withBib,noBib,"sit",0,0.2)>0,"bib visible on front sit shape "+shape);
+        }
+        foreach(double angle in new[]{Math.PI*7/8,Math.PI/2}){
+            Func<int,int> stripeDiff=shape=>{
+                var on=new Coat{Shape=shape,Stripes=true,Bib=false,Socks=false,Blaze=false,Accessory=0};
+                var off=new Coat{Shape=shape,Stripes=false,Bib=false,Socks=false,Blaze=false,Accessory=0};
+                return DiffPixels(atlas,on,off,"walk",angle,0.23);
+            };
+            int baseline=stripeDiff(0);
+            Check(baseline>0,"baseline stripes visible");
+            foreach(int shape in new[]{1,2,3})
+                Check(stripeDiff(shape)>=baseline*6/10,"tabby stripes visible shape "+shape);
+        }
+    }
     public static int Run(string[] args) {
         using(report=new StreamWriter("tests.txt")){
             try{
@@ -108,6 +139,7 @@ static class Checks {
                     Check(!Frame(a).SequenceEqual(baseline),"independent "+field);
                 }
                 Variants(a);
+                CheckMarkings(a);
                 var path=Path.GetTempFileName();
                 try{
                     var c=new Coat{Name="测试",Socks=false,Size=55,Eye=Colors.Gold};
