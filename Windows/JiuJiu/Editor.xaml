@@ -322,32 +322,58 @@
     <TextBlock x:Name="Hint" Style="{StaticResource Secondary}" Margin="4,9,0,0"/>
    </StackPanel>
    <StackPanel x:Name="General" Grid.Row="2">
-    <TextBlock Text="外观" Style="{StaticResource Section}"/>
+    <TextBlock Text="外观" Style="{StaticResource Section}" Margin="3,8,0,5"/>
     <Border Style="{StaticResource Card}">
      <StackPanel>
-      <Grid Height="61">
+      <Grid Height="38">
        <TextBlock Text="当前桌宠" VerticalAlignment="Center"/>
        <TextBlock x:Name="DesktopCat" HorizontalAlignment="Right" Foreground="#656B78" VerticalAlignment="Center"/>
       </Grid>
       <Border Height="1" Background="#ECECF0"/>
-      <Grid Height="61">
+      <Grid Height="40">
        <TextBlock Text="桌宠大小" VerticalAlignment="Center"/>
        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Slider x:Name="Scale" Minimum="55" Maximum="155" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Width="250" VerticalAlignment="Center" AutomationProperties.Name="桌宠大小"/>
         <TextBlock x:Name="Percent" Width="57" TextAlignment="Right" Foreground="#636369" VerticalAlignment="Center"/>
        </StackPanel>
       </Grid>
+      <Border Height="1" Background="#ECECF0"/>
+      <Grid Height="40">
+       <TextBlock Text="透明度" VerticalAlignment="Center"/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Slider x:Name="OpacitySlider" Minimum="10" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Width="250" VerticalAlignment="Center" AutomationProperties.Name="透明度"/>
+        <TextBlock x:Name="OpacityText" Text="100%" Width="57" TextAlignment="Right" Foreground="#636369" VerticalAlignment="Center"/>
+       </StackPanel>
+      </Grid>
      </StackPanel>
     </Border>
-    <TextBlock Text="鼠标指针" Style="{StaticResource Section}"/>
+    <TextBlock Text="行为与系统" Style="{StaticResource Section}" Margin="3,10,0,5"/>
     <Border Style="{StaticResource Card}">
-     <Grid Height="79">
-      <StackPanel VerticalAlignment="Center">
-       <TextBlock Text="保留系统箭头"/>
-       <TextBlock Margin="0,5,60,0" Style="{StaticResource Secondary}" Text="用系统指针替换红点，追逐、拍爪和推球等动作保持不变。"/>
-      </StackPanel>
-      <CheckBox x:Name="KeepArrow" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Switch}" AutomationProperties.Name="保留系统箭头"/>
-     </Grid>
+     <StackPanel>
+      <Grid Height="42">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="保留系统箭头"/>
+        <TextBlock Margin="10,0,0,0" Style="{StaticResource Secondary}" Text="用系统指针替换红点"/>
+       </StackPanel>
+       <CheckBox x:Name="KeepArrow" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Switch}" AutomationProperties.Name="保留系统箭头"/>
+      </Grid>
+      <Border Height="1" Background="#ECECF0"/>
+      <Grid Height="42">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="猫咪音效"/>
+        <TextBlock Margin="10,0,0,0" Style="{StaticResource Secondary}" Text="唤醒、拍爪与转圈时播放本地猫叫"/>
+       </StackPanel>
+       <CheckBox x:Name="SoundOn" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Switch}" AutomationProperties.Name="猫咪音效"/>
+      </Grid>
+      <Border Height="1" Background="#ECECF0"/>
+      <Grid Height="42">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="开机自启"/>
+        <TextBlock Margin="10,0,0,0" Style="{StaticResource Secondary}" Text="登录 Windows 时自动运行"/>
+       </StackPanel>
+       <CheckBox x:Name="AutoStart" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Switch}" AutomationProperties.Name="开机自启"/>
+      </Grid>
+     </StackPanel>
     </Border>
    </StackPanel>
    <StackPanel x:Name="Guide" Grid.Row="2">

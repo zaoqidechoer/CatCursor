@@ -6,21 +6,29 @@ static void testActions(App& app,std::ofstream& out){
         out<<(pass?"PASS ":"FAIL ")<<label<<std::endl;
         check(pass);
     };
+    for(int id=201;id<=204;id++)
+        require(FindResourceW(nullptr,MAKEINTRESOURCEW(id),L"WAVE")!=nullptr,"embedded cat WAV resource");
     app.reloadPhoto();
     auto prefs=app.prefs;
     app.prefs=L"pointer-test.tmp";
     {std::ofstream previous(app.prefs.c_str());previous<<"photo\n100\n";}
     app.settings(false);
-    require(app.pointerMode(false)==1&&app.pointerMode(true)==2,"old preferences default to laser");
+    require(app.pointerMode(false)==1&&app.pointerMode(true)==2&&pet.opacity==100&&!app.soundOn,"old preferences default to laser, full opacity, mute");
     app.command(78);app.command(5);
     require(pet.size==78,"custom selection keeps tray size");
     app.command(7);
     app.keepArrow=false;app.settings(false);
     require(app.keepArrow&&app.pointerMode(false)==0&&app.pointerMode(true)==0,"persistent system pointer, including drag");
-    app.panel.prepare(app.control,pet,app.custom.name,app.keepArrow,false);
+    app.panel.prepare(app.control,pet,app.custom.name,app.keepArrow,app.soundOn,false);
     app.panel.preview();
     app.command(7);
     require(!app.keepArrow&&app.pointerMode(false)==1,"switch back to laser");
+    {std::ofstream extra(app.prefs.c_str());extra<<"photo\n100\nlaser\n45\nsound\n";}
+    app.settings(false);
+    require(pet.opacity==45&&app.soundOn,"read opacity and sound preference");
+    app.command(8);
+    require(!app.soundOn,"toggle sound from quick panel");
+    pet.opacity=100;
     {std::ofstream coat(app.prefs.c_str());coat<<"Small\n55\n#FFEFA258\n#FFBB6329\n#FFC9BE69\n#FFFFF6E3\nTrue\nTrue\nTrue\nFalse\n";}
     auto smallCat=PhotoCoat::load(app.prefs);
     require(smallCat.shape==0&&smallCat.size==55&&smallCat.name==L"Small"&&smallCat.color[5]==smallCat.color[0],"small size preserves custom coat");
@@ -65,7 +73,8 @@ static void testActions(App& app,std::ofstream& out){
     POINT pt{650,400};
     auto show=[&](double t){pet.render(pt,t,interval);};
     auto is=[&](Clip c){return pet.cat.last>=c.first&&pet.cat.last<c.first+c.dirs*c.count;};
-    show(0);
+    pet.opacity=50;show(0);require(pet.cat.opacity==128,"opacity applied to cat layer");
+    pet.opacity=100;show(0);
     pt.x+=200;show(.02);require(is(black_run),"chase");
     for(int i=1;i<60;i++)show(.02+interval*i);
     show(1.2);require(is(black_sit),"sit");

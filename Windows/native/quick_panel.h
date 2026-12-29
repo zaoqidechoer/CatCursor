@@ -12,17 +12,17 @@ class QuickPanel {
     using G=Gdiplus::Graphics;
     using C=Gdiplus::Color;
     using Box=Gdiplus::RectF;
-    static constexpr int width=302,height=354;
+    static constexpr int width=302,height=392;
     struct Item {int id,x,y,w,h;};
-    const Item items[10]={
+    const Item items[11]={
         {5,16,100,90,34},{1,106,100,90,34},{2,196,100,90,34},
         {55,16,169,90,34},{78,106,169,90,34},{116,196,169,90,34},
-        {7,10,218,282,42},{6,10,262,282,36},{3,10,306,170,38},{4,184,306,108,38}
+        {7,10,218,282,38},{8,10,256,282,38},{6,10,298,282,36},{3,10,342,170,38},{4,184,342,108,38}
     };
     ULONG_PTR gdip=0;
     HWND owner=nullptr,window=nullptr;
     int hot=-1,selected=5,percent=100;
-    bool arrow=false,paused=false,dismissing=false;
+    bool arrow=false,sound=false,paused=false,dismissing=false;
     float zoom=1;
     std::wstring name;
     std::unique_ptr<Gdiplus::Bitmap> avatar;
@@ -79,27 +79,31 @@ class QuickPanel {
             label(g,names[i],{b.X+4,b.Y,78,30},13,checked?blue:ink,checked,StringAlignmentCenter);
         }
         Pen line(C(0xffdfdfe5),1);
-        g.DrawLine(&line,17,212,285,212);g.DrawLine(&line,17,302,285,302);
-        for(int i=6;i<10;i++)if(hot==i){
+        g.DrawLine(&line,17,212,285,212);g.DrawLine(&line,17,338,285,338);
+        for(int i=6;i<11;i++)if(hot==i){
             const auto& a=items[i];block(g,{float(a.x),float(a.y),float(a.w),float(a.h)},9,0xffe6efff);
         }
         auto symbol=[&](int x,int y,const wchar_t* code,DWORD color){
             label(g,code,{float(x),float(y),22,24},16,color,false,StringAlignmentCenter,L"Segoe MDL2 Assets");
         };
-        symbol(17,227,L"\uE962",blue);
-        label(g,L"保留系统箭头",{46,218,180,42},14,ink);
-        block(g,{245,228,37,22},11,arrow?0xff34c759:0xffc8c8ce);
-        block(g,{arrow?262.f:247.f,230,18,18},9,0xffffffff);
-        symbol(17,268,L"\uE713",muted);symbol(263,268,L"\uE76C",muted);
-        label(g,L"自定义与设置…",{46,262,190,36},14,ink);
-        symbol(17,313,paused?L"\uE768":L"\uE769",blue);
-        label(g,paused?L"继续陪伴":L"暂停陪伴",{46,306,125,38},14,ink);
-        symbol(220,313,L"\uE7E8",muted);
-        label(g,L"退出",{249,306,44,38},14,ink);
+        symbol(17,225,L"\uE962",blue);
+        label(g,L"保留系统箭头",{46,218,180,38},14,ink);
+        block(g,{245,226,37,22},11,arrow?0xff34c759:0xffc8c8ce);
+        block(g,{arrow?262.f:247.f,228,18,18},9,0xffffffff);
+        symbol(17,263,sound?L"\uE767":L"\uE74F",sound?blue:muted);
+        label(g,L"猫咪音效",{46,256,180,38},14,ink);
+        block(g,{245,264,37,22},11,sound?0xff34c759:0xffc8c8ce);
+        block(g,{sound?262.f:247.f,266,18,18},9,0xffffffff);
+        symbol(17,304,L"\uE713",muted);symbol(263,304,L"\uE76C",muted);
+        label(g,L"自定义与设置…",{46,298,190,36},14,ink);
+        symbol(17,349,paused?L"\uE768":L"\uE769",blue);
+        label(g,paused?L"继续陪伴":L"暂停陪伴",{46,342,125,38},14,ink);
+        symbol(220,349,L"\uE7E8",muted);
+        label(g,L"退出",{249,342,44,38},14,ink);
     }
     int hit(int x,int y)const{
         x=int(x/zoom);y=int(y/zoom);
-        for(int i=0;i<10;i++){auto a=items[i];if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h)return i;}
+        for(int i=0;i<11;i++){auto a=items[i];if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h)return i;}
         return -1;
     }
     void finish(int index){
@@ -124,8 +128,8 @@ class QuickPanel {
             case WM_KEYDOWN:
                 if(wp==VK_ESCAPE)p->finish(-1);
                 if(wp==VK_RETURN||wp==VK_SPACE)p->finish(p->hot);
-                if(wp==VK_TAB||wp==VK_DOWN||wp==VK_RIGHT)p->hover((p->hot+1)%10);
-                if(wp==VK_UP||wp==VK_LEFT)p->hover(p->hot<=0?9:p->hot-1);
+                if(wp==VK_TAB||wp==VK_DOWN||wp==VK_RIGHT)p->hover((p->hot+1)%11);
+                if(wp==VK_UP||wp==VK_LEFT)p->hover(p->hot<=0?10:p->hot-1);
                 return 0;
             case WM_PAINT:{
                 PAINTSTRUCT paint{};HDC dc=BeginPaint(w,&paint);
@@ -140,12 +144,12 @@ class QuickPanel {
     }
 public:
     bool open()const{return window&&IsWindowVisible(window);}
-    void prepare(HWND control,Pet& pet,const std::wstring& nickname,bool useArrow,bool isPaused){
+    void prepare(HWND control,Pet& pet,const std::wstring& nickname,bool useArrow,bool useSound,bool isPaused){
         if(!gdip){
             Gdiplus::GdiplusStartupInput input;
             check(Gdiplus::GdiplusStartup(&gdip,&input,nullptr)==Gdiplus::Ok);
         }
-        owner=control;name=nickname;arrow=useArrow;paused=isPaused;percent=pet.size;hot=-1;
+        owner=control;name=nickname;arrow=useArrow;sound=useSound;paused=isPaused;percent=pet.size;hot=-1;
         selected=pet.atlas.photo.selected?5:pet.orange?2:1;
         auto& b=pet.atlas.get(black_sit.first+(pet.orange?coatOffset:0),1.);
         BITMAP info{};check(GetObject(b.image,sizeof(info),&info)!=0);
@@ -157,7 +161,7 @@ public:
             WNDCLASS cls{};cls.lpfnWndProc=proc;cls.hInstance=GetModuleHandle(nullptr);
             cls.hCursor=LoadCursor(nullptr,IDC_ARROW);cls.lpszClassName=L"JiuJiu.QuickPanel";cls.style=CS_DROPSHADOW;
             check(RegisterClass(&cls)!=0);
-            window=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,cls.lpszClassName,L"酒酒 · 快捷设置",
+            window=CreateWindowEx(WS_EX_TOOLWINDOW|WS_EX_TOPMOST,cls.lpszClassName,L"猫猫光标 · 快捷设置",
                 WS_POPUP,0,0,1,1,owner,nullptr,cls.hInstance,nullptr);
             check(window!=nullptr);SetWindowLongPtr(window,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
             int rounded=2;DwmSetWindowAttribute(window,33,&rounded,sizeof(rounded));
@@ -179,7 +183,7 @@ public:
         {G g(&image);g.ScaleTransform(zoom,zoom);draw(g);}
         CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
         check(image.Save(L"tray.png",&png)==Gdiplus::Ok);
-        check(hit(520,470)==6&&hit(130,230)==0&&hit(120,556)==7);
+        check(hit(520,470)==6&&hit(130,230)==0&&hit(520,550)==7&&hit(120,632)==8);
         zoom=1;
     }
     ~QuickPanel(){

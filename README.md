@@ -21,7 +21,7 @@
 - **本地照片取色 + 分区自由调色**：拖入 JPG / PNG / BMP 照片即可自动估算毛色、虎斑、白围脖与白鼻梁；也可以点击色块后在照片上精准取色，或右键色块自由调色。
 - **细致部位搭配**：支持独立调整毛色、虎斑深浅、白围脖、白鼻梁、鼻子、耳内、左右眼异瞳、四只爪子独立开关与单独调色，以及无饰品 / 项圈 / 项圈与铃铛。
 - **16 种动态体型轮廓**：可自由组合「标准 / 圆润」「短毛 / 蓬松」「尖耳 / 圆耳」「长尾 / 短尾」，一共 16 种轮廓，全部 1,588 个动作姿势均已对齐 3D 遮挡与比例。
-- **保留系统箭头或经典红点**：在托盘快捷面板或设置页中一键切换「保留系统箭头」与「激光红点」，系统箭头模式下保留 Windows 原生选字、手形等指针形状。
+- **保留系统箭头、透明度、音效与开机自启**：在托盘快捷面板或「桌面设置」中可一键切换「保留系统箭头 / 激光红点」、调整 **10%–100% 透明度**（红点和毛线球保持清晰）、开关**本地猫咪叫声音效**，并支持**开机自启**。
 
 <p align="center">
   <img src="Assets/screenshots/variants.png" width="460" alt="多种花色、异瞳、项圈与体型搭配效果">
@@ -29,7 +29,10 @@
 </p>
 
 <p align="center">
-  <img src="Assets/screenshots/shape.png" width="520" alt="16 种体型轮廓自由搭配">
+  <img src="Assets/screenshots/shape.png" width="380" alt="16 种体型轮廓自由搭配">
+  <img src="Assets/screenshots/desktop.png" width="380" alt="桌面设置：透明度、音效与开机自启">
+</p>
+<p align="center">
   <img src="Assets/screenshots/tray.png" width="220" alt="Win32 托盘快捷面板">
 </p>
 
@@ -73,9 +76,9 @@
 
 ## 从源码构建与验证
 
-### Windows 自定义猫咪版
+### Windows 自定义猫咪版（含 GitHub Actions 自动编译）
 
-需要安装带有 C++ 桌面开发工具与 Windows SDK 的 Visual Studio 2022、Node.js 与 npm（仅修改编辑器或复用素材时也可使用 `-Quick`）：
+本仓库已配置 [GitHub Actions 工作流](.github/workflows/windows-release.yml)，推送代码到 `main` 或打 `v*` 标签时会自动在云端 `windows-latest` 上编译、跑完 `test.ps1` 并打包发布。本地构建需要安装带有 C++ 桌面开发工具与 Windows SDK 的 Visual Studio 2022、Node.js 与 npm：
 
 ```powershell
 # 完整构建（烘焙 16 种体型矢量动画、打包 JiuJiu.exe 与 JiuJiu.Settings.exe）

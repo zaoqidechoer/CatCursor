@@ -23,7 +23,7 @@ struct Pet {
     double ballX=0,ballY=0,vx=0,vy=0,spin=0,released=-10,wake=-10;
     double lastTurn=-10;
     int direction=0,turns=0;
-    int size=78;
+    int size=78,opacity=100;
     bool orange=false,drag=false;
     POINT last{};
     Clip action{};
@@ -106,7 +106,8 @@ struct Pet {
             progress=phase;
         }else if(quiet>.85)hz=15;
         int id=frame(clip,angle,progress)+(orange?coatOffset:0);
-        cat.show(atlas,id,s/2,x,y);
+        int catAlpha=std::clamp((opacity*255+50)/100,26,255);
+        cat.show(atlas,id,s/2,x,y,catAlpha);
         if(drag || t-released<.9){
             if(drag){
                 vx=std::clamp(.65*vx+.35*dx/dt,-1100*s,1100*s);
@@ -148,7 +149,8 @@ struct App {
             std::ofstream file(prefs.c_str());
 #ifdef JIUJIU
             file<<(pet.atlas.photo.selected?"photo":pet.orange?"orange":"black")<<"\n"
-                <<pet.size<<"\n"<<(keepArrow?"system":"laser")<<"\n";
+                <<pet.size<<"\n"<<(keepArrow?"system":"laser")<<"\n"
+                <<pet.opacity<<"\n"<<(soundOn?"sound":"mute")<<"\n";
 #else
             file<<(pet.orange?"orange":"black")<<"\n"<<pet.size<<"\n";
 #endif
@@ -158,6 +160,12 @@ struct App {
             if(file>>coat>>s){
 #ifdef JIUJIU
                 std::string pointer;file>>pointer;keepArrow=pointer=="system";
+                int op=100;
+                if(file>>op&&op>=10&&op<=100)pet.opacity=op;
+                else{pet.opacity=100;file.clear();}
+                std::string snd;
+                if(file>>snd)soundOn=(snd=="sound");
+                else soundOn=false;
                 useCoat(coat=="photo",coat=="orange");
                 if(s>=55&&s<=155)pet.size=s;
 #else
@@ -225,10 +233,19 @@ struct App {
         }
         if(f&RI_MOUSE_LEFT_BUTTON_UP){held=false;pet.drop(t);laser.set(pointerMode(false));}
         if(f&RI_MOUSE_RIGHT_BUTTON_DOWN)pet.play(black_pawRight,.42,t);
-        if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)pet.play(black_pawBoth,.52,t);
+        if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN){
+            pet.play(black_pawBoth,.52,t);
+#ifdef JIUJIU
+            chirp(0,t);
+#endif
+        }
         if(f&(RI_MOUSE_WHEEL|RI_MOUSE_HWHEEL)){
-            if(pet.action.first!=black_roll.first || t-pet.actionTime>=.64)
+            if(pet.action.first!=black_roll.first || t-pet.actionTime>=.64){
                 pet.play(black_roll,.64,t);
+#ifdef JIUJIU
+                chirp(1,t);
+#endif
+            }
         }
     }
     static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
@@ -337,6 +354,12 @@ struct App {
                     }
                     double dt=std::clamp(t-last,.001,.1);
                     double period=pet.render(p,t,dt);
+#ifdef JIUJIU
+                    if(!benchmark){
+                        if(pet.wake==t)chirp(0,t);
+                        else if(pet.actionTime==t&&pet.action.first==black_spinFall.first)chirp(1,t);
+                    }
+#endif
                     if(!benchmark)laser.set(pointerMode(pet.drag));
                     if(total)shortest=std::min(shortest,t-last);
                     ++total;++frames;last=t;deadline=t+std::max(interval,period);
@@ -374,7 +397,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
     HANDLE single=CreateMutex(nullptr,FALSE,L"Local\\CatCursor.Windows");
     if(!single||GetLastError()==ERROR_ALREADY_EXISTS){
 #ifdef JIUJIU
-        if(!*args)MessageBox(nullptr,L"猫猫光标已在运行。请先从托盘退出原版，再启动酒酒。",L"酒酒",MB_ICONINFORMATION);
+        if(!*args)MessageBox(nullptr,L"猫猫光标已在运行。请先从托盘退出当前实例，再重新启动。",L"猫猫光标",MB_ICONINFORMATION);
 #endif
         return 2;
     }

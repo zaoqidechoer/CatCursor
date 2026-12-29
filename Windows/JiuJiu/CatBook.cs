@@ -3,6 +3,29 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+
+sealed class AutoStart {
+    readonly string keyPath,valueName,exePath;
+    public AutoStart(string keyPath=@"Software\Microsoft\Windows\CurrentVersion\Run",
+        string valueName="CatCursor.Custom",string exePath=null){
+        this.keyPath=keyPath;this.valueName=valueName;
+        this.exePath=exePath??Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JiuJiu.exe");
+    }
+    public bool IsEnabled(){
+        using(var key=Registry.CurrentUser.OpenSubKey(keyPath,false))
+            return key!=null&&!String.IsNullOrWhiteSpace(key.GetValue(valueName) as string);
+    }
+    public void Set(bool enabled){
+        if(enabled){
+            using(var key=Registry.CurrentUser.CreateSubKey(keyPath))
+                key.SetValue(valueName,"\""+exePath+"\"");
+        }else{
+            using(var key=Registry.CurrentUser.OpenSubKey(keyPath,true))
+                if(key!=null)key.DeleteValue(valueName,false);
+        }
+    }
+}
 
 // The desktop program still reads coat.txt, including on the first upgrade.
 // Keep inactive cats in display order. No image data or source paths are saved.
@@ -53,11 +76,14 @@ sealed class CatBook {
         Entries.RemoveAt(i);
         Current=Entries[Math.Min(i,Entries.Count-1)];
     }
-    public void Save(string skin,bool system,int presetSize=100){
+    public void Save(string skin,bool system,int presetSize=100,int opacity=100,bool sound=false){
+        int clampedOpacity=Math.Max(10,Math.Min(100,opacity));
         var rows=new List<string>{"Cats 2",Entries.IndexOf(Current).ToString()};
         foreach(var entry in Entries)if(entry!=Current)rows.AddRange(entry.Cat.Lines());
         string[] paths={Library,Profile,Preferences};
-        string[][] data={rows.ToArray(),Current.Cat.Lines(),new[]{skin,(skin=="photo"?Current.Cat.Size:presetSize).ToString(),system?"system":"laser"}};
+        string[][] data={rows.ToArray(),Current.Cat.Lines(),new[]{
+            skin,(skin=="photo"?Current.Cat.Size:presetSize).ToString(),
+            system?"system":"laser",clampedOpacity.ToString(),sound?"sound":"mute"}};
         Directory.CreateDirectory(Path.GetDirectoryName(Profile));
         // Stage all three files before replacing any of the user's settings.
         string token="."+Guid.NewGuid().ToString("N");

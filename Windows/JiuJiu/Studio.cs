@@ -19,8 +19,9 @@ sealed partial class Studio {
     [DllImport("user32.dll")]
     static extern bool PostMessage(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
     public readonly CatBook Book;
+    public readonly AutoStart Startup;
     string selectedCoat="photo";
-    int currentPage=-1,presetSize=100;
+    int currentPage=-1,presetSize=100,opacity=100;
     public Window Editor;
     public Coat Cat {get{return Book.Current.Cat;}}
     public Atlas Atlas;
@@ -51,6 +52,7 @@ sealed partial class Studio {
         string folder=test?Path.Combine(Path.GetTempPath(),"CatCursor-"+Guid.NewGuid().ToString("N")):
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CatCursor.JiuJiu");
         Book=new CatBook(folder);
+        Startup=test?new AutoStart(@"Software\CatCursor.Test."+Guid.NewGuid().ToString("N"),"CatCursor.Custom"):new AutoStart();
         Atlas=new Atlas(Cat);
         bounds=Atlas.Bounds(preview);
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("editor"))Editor=(Window)XamlReader.Load(s);
@@ -66,8 +68,16 @@ sealed partial class Studio {
         var arrow=Find<CheckBox>("KeepArrow");
         arrow.Checked+=delegate{PointerPreview();};
         arrow.Unchecked+=delegate{PointerPreview();};
+        Find<Slider>("OpacitySlider").ValueChanged+=delegate{
+            if(refreshing)return;
+            opacity=(int)Find<Slider>("OpacitySlider").Value;
+            Find<TextBlock>("OpacityText").Text=opacity+"%";
+            if(petImage!=null)petImage.Opacity=opacity/100.0;
+        };
         if(File.Exists(Book.Preferences))LoadPreferences(File.ReadAllLines(Book.Preferences));
+        Find<CheckBox>("AutoStart").IsChecked=Startup.IsEnabled();
         petImage=Find<Image>("Pet");
+        petImage.Opacity=opacity/100.0;
         PointerPreview();
         Navigate(1);
         Find<Button>("Cancel").Click+=delegate{Editor.Close();};
@@ -156,6 +166,15 @@ sealed partial class Studio {
             else presetSize=size;
         }
         Find<CheckBox>("KeepArrow").IsChecked=lines.Length>=3&&lines[2]=="system";
+        int op=100;
+        if(lines.Length>=4&&int.TryParse(lines[3],out op))opacity=Math.Max(10,Math.Min(100,op));
+        else opacity=100;
+        refreshing=true;
+        Find<Slider>("OpacitySlider").Value=opacity;
+        Find<TextBlock>("OpacityText").Text=opacity+"%";
+        refreshing=false;
+        if(petImage!=null)petImage.Opacity=opacity/100.0;
+        Find<CheckBox>("SoundOn").IsChecked=lines.Length>=5&&lines[4]=="sound";
     }
     void PointerPreview(){
         bool system=Find<CheckBox>("KeepArrow").IsChecked==true;
@@ -310,8 +329,10 @@ sealed partial class Studio {
     void Apply(bool useCustom,bool only=false) {
         if(loading)return;
         try {
-            Book.Save(useCustom?"photo":selectedCoat,Find<CheckBox>("KeepArrow").IsChecked==true,presetSize);
-        } catch(Exception) {Find<TextBlock>("Status").Text="保存失败，请检查本地文件夹权限。";return;}
+            Book.Save(useCustom?"photo":selectedCoat,Find<CheckBox>("KeepArrow").IsChecked==true,
+                presetSize,opacity,Find<CheckBox>("SoundOn").IsChecked==true);
+            Startup.Set(Find<CheckBox>("AutoStart").IsChecked==true);
+        } catch(Exception) {Find<TextBlock>("Status").Text="保存失败，请检查本地文件夹或注册表权限。";return;}
         Saved=true;saveOnly=only;Editor.Close();
     }
     public string Profile {get{return Book.Profile;}}
@@ -340,7 +361,7 @@ sealed partial class Studio {
         }catch(InvalidDataException){
             MessageBox.Show("猫咪存档或动画资源无法读取，原文件已保留。");return 1;
         }catch(Exception){
-            MessageBox.Show("请解压完整的酒酒程序包，确保 JiuJiu.Settings.exe 与 JiuJiu.exe 位于同一文件夹。");
+            MessageBox.Show("请解压完整的程序包，确保 JiuJiu.Settings.exe 与 JiuJiu.exe 位于同一文件夹。");
             return 1;
         }
     }

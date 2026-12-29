@@ -1,10 +1,21 @@
 // Additional members of App, enabled only for the photo build.
+#include <mmsystem.h>
 PhotoCoat custom;
 HANDLE editor=nullptr;
 std::wstring coatPath;
-bool wasPaused=false,keepArrow=false;
+bool wasPaused=false,keepArrow=false,soundOn=false;
+double lastSound=-10;
+unsigned soundSeq=0;
 QuickPanel panel;
 
+void chirp(int kind,double t,bool force=false){
+    if(benchmark||!soundOn)return;
+    if(!force&&t-lastSound<2.2)return;
+    lastSound=t;
+    int id=kind==0?(201+int(soundSeq++%2)):(203+int(soundSeq++%2));
+    PlaySoundW(MAKEINTRESOURCEW(id),GetModuleHandleW(nullptr),
+        SND_RESOURCE|SND_ASYNC|SND_NODEFAULT|SND_NOSTOP);
+}
 void useCoat(bool photo,bool orange){
     pet.cat.hide();
     pet.atlas.invalidate();
@@ -29,7 +40,7 @@ void editPhoto(){
     STARTUPINFO si{};si.cb=sizeof(si);
     PROCESS_INFORMATION child{};
     if(!CreateProcess(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&child)){
-        MessageBox(control,L"请将 JiuJiu.Settings.exe 与酒酒放在同一目录。",L"酒酒",MB_ICONINFORMATION);
+        MessageBox(control,L"请将 JiuJiu.Settings.exe 与主程序放在同一目录。",L"猫猫光标",MB_ICONINFORMATION);
         return;
     }
     CloseHandle(child.hThread);
@@ -52,7 +63,7 @@ void menu(){
     if(editor||panel.open())return;
     held=pet.drag=false;
     laser.set(0);
-    panel.prepare(control,pet,custom.name,keepArrow,paused);
+    panel.prepare(control,pet,custom.name,keepArrow,soundOn,paused);
     panel.show();
 }
 void command(int id){
@@ -61,6 +72,7 @@ void command(int id){
     if(id==5&&!pet.atlas.photo.selected)reloadPhoto();
     if(id==6)editPhoto();
     if(id==7)keepArrow=!keepArrow;
+    if(id==8){soundOn=!soundOn;if(soundOn)chirp(0,now(),true);}
     if(id==1||id==2)useCoat(false,id==2);
     if(id==55||id==78||id==116)pet.size=id;
     if(id!=0 && id!=6)settings(true);

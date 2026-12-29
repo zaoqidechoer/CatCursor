@@ -106,41 +106,90 @@ sealed class Photo {
         }
         return n==0?Colors.White:Coat.Rgb(r/n,g/n,b/n);
     }
-    // A central portrait heuristic. Ignore bright margins and sample the
-    // upper midtones to retain ginger fur even in a backlit photo.
+    // Sample border pixels to suppress background clutter, then classify across
+    // ginger, black/tuxedo, snow white, cocoa, and silver/grey coats.
     public void Estimate(Coat c) {
-        var warm=new List<Color>(); var neutral=new List<Color>();
-        var eyes=new List<Color>(); var brightness=new List<int>(); var silver=new List<int>();
-        for(int y=12;y<89;y++)for(int x=12;x<89;x++) {
+        var borderR=new List<int>(); var borderG=new List<int>(); var borderB=new List<int>();
+        for(int y=0;y<100;y+=4)for(int x=0;x<100;x+=4){
+            if(x>=8&&x<92&&y>=8&&y<92)continue;
             Color p=Sample(x/100.0,y/100.0);
-            int r=p.R,g=p.G,b=p.B;
-            brightness.Add(g);
-            if(y>44&&Math.Abs(r-b)<38&&Math.Abs(r-g)<35)silver.Add(g);
-            if(r>g+13&&g>b+8&&r-b>32&&r>55)warm.Add(p);
-            else if(Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b))<45)neutral.Add(p);
-            if(y>25&&y<62&&g>75&&((g>b+26&&g>=r-17)||(b>r+20&&b>95&&g>r+8)))eyes.Add(p);
+            borderR.Add(p.R);borderG.Add(p.G);borderB.Add(p.B);
         }
-        bool ginger=warm.Count>Math.Max(320,neutral.Count*.26);
-        var pool=ginger?warm:neutral;
-        if(pool.Count<30)throw new InvalidDataException();
-        pool.Sort((a,b)=>a.G.CompareTo(b.G));
-        var main=pool[(int)(pool.Count*.67)];
-        var low=pool[(int)(pool.Count*.22)];
-        if(ginger){
+        borderR.Sort();borderG.Sort();borderB.Sort();
+        int bgR=borderR[borderR.Count/2],bgG=borderG[borderG.Count/2],bgB=borderB[borderB.Count/2];
+        var center=new List<Color>(); var fg=new List<Color>();
+        var eyes=new List<Color>();
+        for(int y=15;y<85;y++)for(int x=15;x<85;x++) {
+            Color p=Sample(x/100.0,y/100.0);
+            center.Add(p);
+            int diff=Math.Abs(p.R-bgR)+Math.Abs(p.G-bgG)+Math.Abs(p.B-bgB);
+            if(diff>=55)fg.Add(p);
+            if(y>25&&y<62&&x>=20&&x<80){
+                int r=p.R,g=p.G,b=p.B;
+                if(g>75&&((g>b+24&&g>=r-17)||(b>r+20&&b>95&&g>r+8)||(r>b+45&&g>b+35&&r>130&&Math.Abs(r-g)<40)))
+                    eyes.Add(p);
+            }
+        }
+        var active=fg.Count>=60?fg:center;
+        var warm=new List<Color>(); var brown=new List<Color>();
+        var white=new List<Color>(); var dark=new List<Color>(); var neutral=new List<Color>();
+        var silver=new List<int>(); var brightness=new List<int>();
+        foreach(var p in active){
+            int r=p.R,g=p.G,b=p.B;
+            int spread=Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b));
+            brightness.Add(g);
+            if(Math.Abs(r-b)<38&&Math.Abs(r-g)<35)silver.Add(g);
+            if(r>g+13&&g>b+28&&r-b>45&&r>135)warm.Add(p);
+            else if(r>g+6&&g>=b+4&&r-b>18&&r<=175&&Math.Max(r,g)>45)brown.Add(p);
+            else if(r>195&&g>195&&b>195&&spread<38)white.Add(p);
+            else if(Math.Max(r,Math.Max(g,b))<85&&spread<38)dark.Add(p);
+            else if(spread<45)neutral.Add(p);
+        }
+        brightness.Sort();
+        int threshold=Math.Max(100,Math.Min(165,brightness[brightness.Count*9/10]));
+        if(warm.Count>Math.Max(40,active.Count*0.22)){
+            warm.Sort((a,b)=>a.G.CompareTo(b.G));
+            var main=warm[(int)(warm.Count*.67)];
+            var low=warm[(int)(warm.Count*.22)];
             double light=Math.Max(.88,Math.Min(1.7,222.0/main.R));
             c.Fur=Coat.Rgb((int)(main.R*light)+12,(int)(main.G*light),(int)(main.B*light*.92));
             c.Stripe=Coat.Rgb(Math.Max(c.Fur.R*74/100,Math.Min(c.Fur.R*81/100,(int)(low.R*light))),(int)(c.Fur.G*.63),(int)(c.Fur.B*.5));
-        } else {
-            c.Fur=main; c.Stripe=Coat.Rgb(low.R*8/10,low.G*8/10,low.B*8/10);
+            c.Stripes=main.G-low.G>24;
+            c.Bib=c.Blaze=c.Socks=silver.Count(g=>g>threshold)>45||white.Count>active.Count*0.08;
+        }else if(dark.Count>Math.Max(40,active.Count*0.30)){
+            dark.Sort((a,b)=>a.G.CompareTo(b.G));
+            c.Fur=dark[(int)(dark.Count*.45)];
+            c.Stripe=Coat.Rgb(Math.Max(0,c.Fur.R-12),Math.Max(0,c.Fur.G-12),Math.Max(0,c.Fur.B-10));
+            c.Stripes=false;
+            c.Bib=c.Blaze=c.Socks=white.Count>active.Count*0.12;
+        }else if(white.Count>active.Count*0.55){
+            white.Sort((a,b)=>a.G.CompareTo(b.G));
+            c.Fur=white[(int)(white.Count*.5)];
+            c.Stripe=Coat.Rgb(Math.Max(0,c.Fur.R-25),Math.Max(0,c.Fur.G-28),Math.Max(0,c.Fur.B-30));
+            c.Stripes=false;
+            c.Bib=c.Blaze=c.Socks=false;
+        }else if(brown.Count>Math.Max(40,active.Count*0.28)){
+            brown.Sort((a,b)=>a.G.CompareTo(b.G));
+            var main=brown[(int)(brown.Count*.62)];
+            var low=brown[(int)(brown.Count*.22)];
+            c.Fur=main;
+            c.Stripe=Coat.Rgb(low.R*8/10,low.G*8/10,low.B*8/10);
+            c.Stripes=main.G-low.G>16;
+            c.Bib=c.Blaze=c.Socks=white.Count>active.Count*0.10;
+        }else{
+            var pool=neutral.Count>=30?neutral:active;
+            pool.Sort((a,b)=>a.G.CompareTo(b.G));
+            var main=pool[(int)(pool.Count*.67)];
+            var low=pool[(int)(pool.Count*.22)];
+            c.Fur=main;
+            c.Stripe=Coat.Rgb(low.R*8/10,low.G*8/10,low.B*8/10);
+            c.Stripes=main.G-low.G>22;
+            c.Bib=c.Blaze=c.Socks=silver.Count(g=>g>threshold)>45||white.Count>active.Count*0.10;
         }
-        c.Stripes=main.G-low.G>24;
-        brightness.Sort();
-        int threshold=Math.Max(100,Math.Min(165,brightness[brightness.Count*9/10]));
-        c.Bib=c.Blaze=c.Socks=silver.Count(g=>g>threshold)>90;
         c.White=Coat.Rgb(255,248,235);
         if(eyes.Count>12) {
             var eye=eyes.OrderBy(p=>p.G).ElementAt(eyes.Count*2/3);
-            c.Eye=Coat.Rgb(eye.R+30,eye.G+32,eye.B+12);
+            c.Eye=Coat.Rgb(eye.R+24,eye.G+26,eye.B+12);
         } else c.Eye=Coat.Rgb(211,188,98);
     }
 }

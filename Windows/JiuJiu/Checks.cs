@@ -129,6 +129,28 @@ static class Checks {
                 var synthetic=new Photo(sample);var estimate=new Coat();synthetic.Estimate(estimate);
                 Check(synthetic.Sample(.5,.5).G==150&&estimate.Fur.R>estimate.Fur.G&&!estimate.Stripes&&!estimate.Bib,
                     "sample a uniform coat");
+                Func<int,int,Func<int,int,byte[]>,Photo> makePortrait=(w,h,pix)=>{
+                    var buf=new byte[w*h*4];
+                    for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                        var p=pix(x,y);int k=4*(y*w+x);
+                        buf[k]=p[2];buf[k+1]=p[1];buf[k+2]=p[0];buf[k+3]=255;
+                    }
+                    return new Photo(BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,buf,w*4));
+                };
+                var tux=new Coat();
+                makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{230,145,70}:
+                    (y>56&&x>36&&x<64)?new byte[]{248,246,242}:new byte[]{36,38,44}).Estimate(tux);
+                Check(tux.Fur.R<90&&tux.Bib,"black tuxedo on warm background");
+                var snow=new Coat();
+                makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{35,65,140}:new byte[]{246,244,238}).Estimate(snow);
+                Check(snow.Fur.R>210&&snow.Fur.G>210&&snow.Fur.B>210&&!snow.Stripes,"snow white cat on dark background");
+                var silverCoat=new Coat();
+                makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{215,190,155}:
+                    ((x+y)%20<7?new byte[]{92,98,108}:new byte[]{172,180,192})).Estimate(silverCoat);
+                Check(Math.Abs(silverCoat.Fur.R-silverCoat.Fur.B)<25&&silverCoat.Stripes,"silver tabby on warm beige background");
+                var cocoa=new Coat();
+                makePortrait(100,100,(x,y)=>(x<12||x>=88||y<12||y>=88)?new byte[]{210,220,230}:new byte[]{132,84,60}).Estimate(cocoa);
+                Check(cocoa.Fur.R>cocoa.Fur.B+15&&cocoa.Fur.R<175,"cocoa brown cat");
                 Preview(a);
                 byte[] baseline=Frame(a);
                 foreach(var field in new[]{"Fur","Stripe","Eye","Bib","Socks","Blaze"}) {
@@ -156,7 +178,19 @@ static class Checks {
                 var laser=studio.Find<FrameworkElement>("Laser");
                 var arrow=studio.Find<FrameworkElement>("Arrow");
                 studio.LoadPreferences(new[]{"photo","100"});
-                Check(toggle.IsChecked==false&&laser.IsVisible&&!arrow.IsVisible,"legacy red dot");
+                Check(toggle.IsChecked==false&&laser.IsVisible&&!arrow.IsVisible&&
+                    studio.Find<Slider>("OpacitySlider").Value==100&&studio.Find<CheckBox>("SoundOn").IsChecked==false,
+                    "legacy red dot, full opacity, and mute default");
+                studio.LoadPreferences(new[]{"photo","100","system","45","sound"});
+                Check(studio.Find<Slider>("OpacitySlider").Value==45&&studio.Find<TextBlock>("OpacityText").Text=="45%"&&
+                    studio.Find<Image>("Pet").Opacity<0.5&&studio.Find<CheckBox>("SoundOn").IsChecked==true,
+                    "opacity and sound preference round trip");
+                studio.Startup.Set(true);
+                Check(studio.Startup.IsEnabled(),"auto start enabled");
+                studio.Startup.Set(false);
+                Check(!studio.Startup.IsEnabled(),"auto start disabled");
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(
+                    (string)typeof(AutoStart).GetField("keyPath",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(studio.Startup),false);
                 studio.LoadPreferences(new[]{"black","55","system"});
                 Check(toggle.IsChecked==true&&studio.Cat.Size==100,"preset size does not overwrite custom size");
                 studio.LoadPreferences(new[]{"black","100","laser"});
@@ -268,7 +302,7 @@ static class Checks {
                 Click(studio,"SaveOnly");
                 Check(studio.Saved&&Coat.Read(studio.Profile).Name=="酒酒","save profile");
                 var prefs=Path.Combine(Path.GetDirectoryName(studio.Profile),"preferences.txt");
-                Check(File.ReadAllLines(prefs).SequenceEqual(new[]{"black","100","system"}),"save pointer without changing selected cat");
+                Check(File.ReadAllLines(prefs).SequenceEqual(new[]{"black","100","system","100","mute"}),"save pointer without changing selected cat");
                 var book=new CatBook(Path.GetDirectoryName(studio.Profile));
                 Check(book.Entries.Count==2&&book.Current.Cat.Name=="酒酒"&&book.Entries[1].Cat.Size==83&&
                     book.Entries[1].Cat.Eye==Colors.Blue,"restore custom library");
