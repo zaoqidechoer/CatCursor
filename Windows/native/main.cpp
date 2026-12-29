@@ -7,6 +7,9 @@
 #include <fstream>
 #include "graphics.h"
 #include "laser.h"
+#ifdef JIUJIU
+#include "writing.h"
+#endif
 
 constexpr double pi=3.141592653589793, tau=2*pi, interval=1./60;
 double now(){
@@ -17,6 +20,10 @@ double now(){
 struct Pet {
     Atlas atlas;
     Layer cat,yarn;
+#ifdef JIUJIU
+    writing::Refuge refuge;
+    RECT work{};
+#endif
     HMONITOR screen=nullptr;
     RECT area{};
     double dpi=1,x=0,y=0,angle=-pi/4,phase=0,lastMove=0,actionTime=-10;
@@ -47,6 +54,9 @@ struct Pet {
             screen=monitor;
             MONITORINFO info{};info.cbSize=sizeof(info);
             GetMonitorInfo(screen,&info);area=info.rcMonitor;
+#ifdef JIUJIU
+            work=info.rcWork;refuge.parked=false;
+#endif
             UINT a=96,b=96;GetDpiForMonitor(screen,MDT_EFFECTIVE_DPI,&a,&b);
             dpi=a/96.;
         }
@@ -82,8 +92,13 @@ struct Pet {
         double tx=p.x-gap*std::sin(angle),ty=p.y-gap*.42*std::cos(angle);
         tx=std::clamp(tx,area.left+32*s,area.right-32*s);
         ty=std::clamp(ty,area.top+80*s,area.bottom-12*s);
+        double response=drag?28:15;
+#ifdef JIUJIU
+        if(drag)refuge.parked=false;
+        else if(refuge.place(p,work,s,tx,ty))response=32;
+#endif
         double speed=std::hypot(tx-x,ty-y)/s;
-        double follow=1-std::exp(-dt*(drag?28:15));
+        double follow=1-std::exp(-dt*response);
         x+=(tx-x)*follow;y+=(ty-y)*follow;
         if(speed<.3){x=tx;y=ty;}
         Clip clip=black_idle;
@@ -122,6 +137,9 @@ struct Pet {
             yarn.show(atlas,frame(ball,0,spin),s/2,ballX,ballY,alpha);
             hz=60;
         }else yarn.hide();
+#ifdef JIUJIU
+        if(speed>.3&&refuge.parked)hz=60;
+#endif
         return 1/hz;
     }
 };
@@ -142,6 +160,7 @@ struct App {
     double fps=0;
     std::wstring prefs;
 #ifdef JIUJIU
+    writing::Watcher writingFocus;
     #include "photo_app.inl"
 #endif
     void settings(bool save){
@@ -177,6 +196,9 @@ struct App {
     }
     void pause(){
         paused=!paused;held=pet.drag=false;
+#ifdef JIUJIU
+        writingFocus.setPaused(paused);
+#endif
         if(paused){
             wcscpy_s(tray.szTip,L"猫猫光标 · 已暂停");
             Shell_NotifyIcon(NIM_MODIFY,&tray);
@@ -300,6 +322,9 @@ struct App {
         settings(false);
         if(benchmark)return;
         laser.init();
+#ifdef JIUJIU
+        writingFocus.start();
+#endif
         RAWINPUTDEVICE mouse{1,2,RIDEV_INPUTSINK,control};
         check(RegisterRawInputDevices(&mouse,1,sizeof(mouse))!=FALSE);
         tray.cbSize=sizeof(tray);tray.hWnd=control;tray.uID=1;
@@ -353,6 +378,9 @@ struct App {
                         if(held && std::hypot(p.x-down.x,p.y-down.y)>=3)pet.drag=true;
                     }
                     double dt=std::clamp(t-last,.001,.1);
+#ifdef JIUJIU
+                    if(!benchmark)pet.refuge.box=writingFocus.read();
+#endif
                     double period=pet.render(p,t,dt);
 #ifdef JIUJIU
                     if(!benchmark){

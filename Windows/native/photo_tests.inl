@@ -6,6 +6,40 @@ static void testActions(App& app,std::ofstream& out){
         out<<(pass?"PASS ":"FAIL ")<<label<<std::endl;
         check(pass);
     };
+    // A real Win32 edit control, without changing keyboard focus or sending keys.
+    HWND edit=CreateWindowW(L"EDIT",nullptr,WS_CHILD,10,15,240,30,app.control,nullptr,nullptr,nullptr);
+    check(edit!=nullptr);
+    GUITHREADINFO focus{};focus.cbSize=sizeof(focus);focus.hwndFocus=edit;
+    RECT field{},detected=writing::nativeBox(focus,96);
+    GetWindowRect(edit,&field);
+    DestroyWindow(edit);
+    require(EqualRect(&detected,&field),"full search box protected before first keystroke");
+    auto clear=[&](writing::Refuge& guard,POINT cursor,RECT work,double scale){
+        double x=cursor.x,y=cursor.y;
+        if(!guard.place(cursor,work,scale,x,y))return false;
+        RECT bounds{LONG(x-84*scale),LONG(y-116*scale),LONG(x+84*scale),LONG(y+36*scale)},overlap{};
+        return !IntersectRect(&overlap,&bounds,&guard.box)&&bounds.left>=work.left&&bounds.right<=work.right&&
+               bounds.top>=work.top&&bounds.bottom<=work.bottom;
+    };
+    writing::Refuge guard;
+    RECT primary{0,0,1280,720};
+    guard.box={910,12,1275,55};
+    require(clear(guard,{1100,30},primary,1)&&guard.anchor.x<guard.box.left,
+            "top right search moves cat to free side");
+    guard.box={0,512,1280,720};
+    require(clear(guard,{80,650},primary,1.55)&&guard.anchor.y<512,"large cat above bottom editor");
+    guard.box=writing::line({-985,202,-984,225},144);
+    RECT other{-1920,-250,0,830};
+    require(clear(guard,{-982,212},other,1.5),"caret on negative coordinate monitor at 150 percent");
+    POINT settled=guard.anchor;
+    OffsetRect(&guard.box,10,0);
+    require(clear(guard,{-982,212},other,1.5)&&guard.anchor.x==settled.x&&guard.anchor.y==settled.y,
+            "typing does not jiggle cat with each character");
+    double tx=123,ty=456;
+    require(!guard.place({-120,650},other,1.5,tx,ty)&&tx==123&&ty==456,
+            "pointer away from editor keeps original chase target");
+    guard.box={};
+    require(!guard.place({50,40},primary,1,tx,ty),"lost focus releases protected area");
     for(int id=201;id<=204;id++)
         require(FindResourceW(nullptr,MAKEINTRESOURCEW(id),L"WAVE")!=nullptr,"embedded cat WAV resource");
     app.reloadPhoto();
@@ -113,6 +147,20 @@ static void testActions(App& app,std::ofstream& out){
     app.useCoat(false,true);show(t+4);require(pet.cat.last>=coatOffset,"original orange");
     app.useCoat(false,false);show(t+4);require(is(black_spinFall),"original black");
     app.reloadPhoto();show(t+4);require(is(black_spinFall),"photo skin returns");
+    pt={(pet.work.left+pet.work.right)/2,(pet.work.top+pet.work.bottom)/2};
+    pet.refuge.box={pt.x-170,pt.y-20,pt.x+170,pt.y+20};
+    show(t+5);
+    for(int i=1;i<=45;i++)show(t+5+interval*i);
+    auto uncovered=[&](){
+        RECT bounds{},overlap{};
+        return GetWindowRect(pet.cat.hwnd,&bounds)&&!IntersectRect(&overlap,&bounds,&pet.refuge.box);
+    };
+    require(pet.refuge.parked&&uncovered(),"actual desktop sprite clears input");
+    show(t+6.3);require(is(black_sit)&&uncovered(),"sit outside input");
+    show(t+7.6);require(is(black_lieDown)&&uncovered(),"lie outside input");
+    show(t+9.6);require(is(black_sleep)&&uncovered(),"sleep outside input");
+    pet.drag=true;show(t+9.7);require(!pet.refuge.parked&&is(black_stretch),"drag still follows mouse");
+    pet.drag=false;pet.refuge.box={};
     require(app.laser.mode==0,"test did not replace the system pointer");
 }
 static int photoTests(){
