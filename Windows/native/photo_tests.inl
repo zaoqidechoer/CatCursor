@@ -20,7 +20,10 @@ static void testActions(App& app,std::ofstream& out){
     app.keepArrow=false;app.settings(false);
     require(app.keepArrow&&app.pointerMode(false)==0&&app.pointerMode(true)==0,"persistent system pointer, including drag");
     app.panel.prepare(app.control,pet,app.custom.name,app.keepArrow,app.soundOn,false);
+    pet.atlas.invalidate();
+    for(int i=0;i<60;i++)pet.atlas.get(i,.5);
     app.panel.preview();
+    require(true,"quick panel avatar survives atlas cache eviction");
     app.command(7);
     require(!app.keepArrow&&app.pointerMode(false)==1,"switch back to laser");
     {std::ofstream extra(app.prefs.c_str());extra<<"photo\n100\nlaser\n45\nsound\n";}

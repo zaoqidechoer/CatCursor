@@ -1,4 +1,5 @@
 #pragma once
+#include <cstring>
 #include <windowsx.h>
 #include <dwmapi.h>
 using std::min;
@@ -134,9 +135,11 @@ class QuickPanel {
             case WM_PAINT:{
                 PAINTSTRUCT paint{};HDC dc=BeginPaint(w,&paint);
                 RECT r{};GetClientRect(w,&r);
-                Gdiplus::Bitmap back(r.right,r.bottom,PixelFormat32bppPARGB);
-                {G g(&back);g.ScaleTransform(p->zoom,p->zoom);p->draw(g);}
-                {G g(dc);g.DrawImage(&back,0,0,r.right,r.bottom);}
+                if(r.right>0&&r.bottom>0){
+                    Gdiplus::Bitmap back(r.right,r.bottom,PixelFormat32bppPARGB);
+                    {G g(&back);g.ScaleTransform(p->zoom,p->zoom);p->draw(g);}
+                    {G g(dc);g.DrawImage(&back,0,0,r.right,r.bottom);}
+                }
                 EndPaint(w,&paint);return 0;
             }
         }
@@ -152,9 +155,20 @@ public:
         owner=control;name=nickname;arrow=useArrow;sound=useSound;paused=isPaused;percent=pet.size;hot=-1;
         selected=pet.atlas.photo.selected?5:pet.orange?2:1;
         auto& b=pet.atlas.get(black_sit.first+(pet.orange?coatOffset:0),1.);
-        BITMAP info{};check(GetObject(b.image,sizeof(info),&info)!=0);
-        Gdiplus::Bitmap source(b.width,b.height,info.bmWidthBytes,PixelFormat32bppPARGB,static_cast<BYTE*>(info.bmBits));
-        avatar.reset(source.Clone(0,0,b.width,b.height,PixelFormat32bppPARGB));
+        BITMAP info{};
+        const size_t rowBytes=size_t(b.width)*4;
+        check(GetObject(b.image,sizeof(info),&info)!=0&&info.bmBits!=nullptr&&size_t(info.bmWidthBytes)>=rowBytes);
+        auto copy=std::make_unique<Gdiplus::Bitmap>(b.width,b.height,PixelFormat32bppPARGB);
+        check(copy->GetLastStatus()==Gdiplus::Ok);
+        Gdiplus::Rect rect(0,0,b.width,b.height);
+        Gdiplus::BitmapData dst{};
+        check(copy->LockBits(&rect,Gdiplus::ImageLockModeWrite,PixelFormat32bppPARGB,&dst)==Gdiplus::Ok);
+        const auto* src=static_cast<const BYTE*>(info.bmBits);
+        auto* out=static_cast<BYTE*>(dst.Scan0);
+        for(int y=0;y<b.height;y++)
+            std::memcpy(out+ptrdiff_t(y)*dst.Stride,src+size_t(y)*info.bmWidthBytes,rowBytes);
+        check(copy->UnlockBits(&dst)==Gdiplus::Ok);
+        avatar=std::move(copy);
     }
     void show(){
         if(!window){
