@@ -355,6 +355,7 @@ for (var shape = 0; shape < 16; shape++) {
                 drawStripes(g, s, pose, h, body, opt.coat.tabby, opt.hi, bob, fluffy);
                 drawBib(g, s, h, body, opt.coat.bib);
                 drawPaws(g, s, h, body, opt.coat.paws);
+                drawCollar(g, s, h, body);
             },
             faceUnder: function(g, s, pose, h, opt) {
                 var coat = opt.coat;
@@ -464,27 +465,74 @@ for (var shape = 0; shape < 16; shape++) {
     })(shape);
 }
 
-function dress(g, s, shape) {
-    var a = CatRig.project(s.head), b = CatRig.project(s.chest);
-    var dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
-    if (len < 8) return;
-    var front = CatRig.project(s.headAxes.z);
-    var distance = shape & 1 ? 18.5 : 17;
-    var collarScale = 1 + (shape & 1 ? 0.17 : 0) + (shape & 2 ? 0.09 : 0);
-    g.save();
-    g.scale(2, 2);
-    g.translate(a.x + dx * distance / len, a.y + dy * distance / len);
-    g.rotate(Math.atan2(-dx, dy));
-    g.clipped = true;
-    g.globalAlpha = Math.min(1, (len - 8) / 4);
-    g.lineWidth = 3.4; g.strokeStyle = 12; g.beginPath();
-    g.moveTo(-12 * collarScale, -2); g.quadraticCurveTo(0, 4, 12 * collarScale, -2); g.stroke();
-    if (front.depth > 0.08) {
-        g.globalAlpha *= Math.min(1, (front.depth - 0.08) * 4);
-        g.fillStyle = 13; g.beginPath(); g.arc(front.x * 9, 4, 3.65, 0, tau); g.fill();
-        g.fillStyle = 14; g.beginPath(); g.arc(front.x * 9 - 1, 3, 1, 0, tau); g.fill();
+// Intersect a plane across the neck with the visible torso. Evaluating
+// depth in rig space keeps the band behind the chin, paws and raised tail.
+function drawCollar(g, s, h, body) {
+    var head = h.project(s.head), chest = h.project(s.chest);
+    var front = h.project(h.dir(s, h.V(0, 0, 1)));
+    var vx = head.x - chest.x + 6 * front.x, vy = head.y - chest.y + 6 * front.y;
+    var len = Math.hypot(vx, vy);
+    if (len < 4) return;
+    var ax = vx / len, ay = vy / len;
+    var tilt = h.clamp((head.depth - chest.depth + 6 * front.depth) / len, -0.48, 0.55);
+    var neck = h.mix(body.neck[0], body.neck[1], h.up(s));
+    var radius = neck + 2.8;
+    var inset = h.DIM.skull[1] * 0.79;
+    var side = -ay * front.x + ax * front.y;
+    var cx = head.x - ax * inset, cy = head.y - ay * inset;
+    var depth = head.depth - tilt * inset;
+    var opacity = g.globalAlpha;
+    g.globalAlpha *= h.smooth(len, 4, 8);
+    var torso = 1 << h.BODY;
+    function nape(x) {
+        return 6 * h.smooth(-side * x / radius, 0.42, 1.27);
     }
-    g.restore();
+    function sample(x, y) {
+        var u = cx - ay * x + ax * y, v = cy + ax * x + ay * y;
+        var z = h.depthAt(u, v, ~torso);
+        if (z < -1000) return {x:u, y:v, v:-2};
+        var along = y + tilt * (z - depth) - nape(x);
+        var visible = z + 0.55 - h.depthAt(u, v, torso);
+        return {x:u, y:v, z:z, v:Math.min(1.85 - Math.abs(along), visible, radius + 8 - Math.abs(x))};
+    }
+    fillField(g, 36, 12, function(u, v) {
+        var x = (u * 2 - 1) * (radius + 9);
+        var reach = Math.sqrt(Math.max(0, radius * radius - x * x));
+        return sample(x, (v * 2 - 1) * 8 - tilt * reach + nape(x));
+    }, 12);
+
+    // Keep the clasp on the chest even when the head turns to look around.
+    var bellVisibility = h.smooth(front.depth, -0.36, 0);
+    if (bellVisibility > 0) {
+        // Project the clasp onto the exposed band, retreating slightly if
+        // a raised shoulder covers the very front of the neck.
+        var pin, strength = 0;
+        for (var i = 0; i <= 6; i++) {
+            var x = side * (radius + 1 - i);
+            var y = -tilt * Math.sqrt(Math.max(0, radius * radius - x * x));
+            for (var j = 0; j < 3; j++) {
+                var q = sample(x, y);
+                if (q.z === undefined) break;
+                y -= (y + tilt * (q.z - depth)) * 0.8;
+            }
+            var candidate = sample(x, y);
+            if (candidate.v > strength) {
+                pin = candidate;
+                strength = candidate.v;
+            }
+            if (strength >= 0.8 || Math.abs(side) < 0.05) break;
+        }
+        if (pin) {
+            var bx = pin.x - ax, by = pin.y - ay + 3.1;
+            var cover = h.depthAt(bx, by, torso) - pin.z;
+            g.globalAlpha *= bellVisibility * (1 - h.smooth(cover, 3, 8));
+            g.strokeStyle = 13; g.lineWidth = 1.65;
+            g.beginPath(); g.moveTo(pin.x, pin.y); g.lineTo(bx, by); g.stroke();
+            g.fillStyle = 13; g.beginPath(); g.arc(bx, by, 3.9, 0, tau); g.fill();
+            g.fillStyle = 14; g.beginPath(); g.arc(bx - 1.2, by - 1.25, 1.1, 0, tau); g.fill();
+        }
+    }
+    g.globalAlpha = opacity;
 }
 `;
 
@@ -662,7 +710,6 @@ window.renderCat = function(id, variant) {
     var coat = variant < 16 ? 'custom' + variant : variant === 16 ? 'black' : 'orange';
     rec.reset();
     var s = CatRig.draw(rec, pose, { coat: coat, scale: 2, shadow: false });
-    if (variant < 16) dress(rec, s, variant);
 
     var sAlpha = pose.shadow.alpha;
     var sCx = 0, sCy = 0, sRx = 0;

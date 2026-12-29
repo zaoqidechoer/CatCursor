@@ -115,6 +115,52 @@ static class Checks {
                 Check(stripeDiff(shape)>=baseline*6/10,"tabby stripes visible shape "+shape);
         }
     }
+    static void CheckCollar(Atlas atlas) {
+        var cat=new Coat{Shape=1,Accessory=2,Odd=true};
+        var band=new Coat{Shape=1,Accessory=1,Odd=true};
+        var bare=new Coat{Shape=1,Accessory=0,Odd=true};
+        // A side view used to lose the whole bell at a head-angle cutoff.
+        foreach(var action in new[]{"walk","run"}){
+            int count=action=="walk"?24:20;
+            foreach(int dir in new[]{-4,-3,0,3,4}){
+                double angle=dir*Math.PI/8;
+                for(int i=0;i<count;i++){
+                    double t=(i+.5)/count;
+                    int changed=DiffPixels(atlas,cat,band,action,angle,t);
+                    if(changed<30||changed==int.MaxValue)
+                        throw new Exception("Missing bell or moving bounds "+action+" "+dir+" "+i);
+                }
+            }
+            Check(true,action+" bell visible throughout forward, diagonal and side cycles");
+        }
+        for(int shape=0;shape<16;shape++){
+            cat.Shape=band.Shape=bare.Shape=shape;
+            foreach(double yaw in new[]{-Math.PI/2,Math.PI/2}){
+                int strap=DiffPixels(atlas,band,bare,"walk",yaw,.25);
+                int bell=DiffPixels(atlas,cat,band,"walk",yaw,.25);
+                if(strap<90||strap==int.MaxValue||bell<30||bell==int.MaxValue)
+                    throw new Exception("Side collar shape "+shape);
+            }
+            if(DiffPixels(atlas,cat,band,"walk",Math.PI,.25)!=0||
+               DiffPixels(atlas,cat,band,"sleep",0,.5)!=0)
+                throw new Exception("Bell visible through body "+shape);
+        }
+        Check(true,"both collar sides and hidden bell on back and sleep for 16 shapes");
+        cat.Shape=1;atlas.Reset(cat);
+        var scene=new DrawingVisual();
+        using(var g=scene.RenderOpen()){
+            g.DrawRectangle(new SolidColorBrush(Color.FromRgb(239,244,252)),null,new Rect(0,0,960,450));
+            int index=0;
+            foreach(var action in new[]{"walk","run"}){
+                foreach(int dir in new[]{-4,-3,3,4}){
+                    Point p;var b=atlas.Draw(action,dir*Math.PI/8,.31,out p);
+                    g.DrawImage(b,new Rect(index%4*240+120+p.X,index/4*225+184+p.Y,b.PixelWidth,b.PixelHeight));
+                    index++;
+                }
+            }
+        }
+        Save(scene,"collar",960,450);
+    }
     public static int Run(string[] args) {
         using(report=new StreamWriter("tests.txt")){
             try{
@@ -162,6 +208,7 @@ static class Checks {
                 }
                 Variants(a);
                 CheckMarkings(a);
+                CheckCollar(a);
                 var path=Path.GetTempFileName();
                 try{
                     var c=new Coat{Name="测试",Socks=false,Size=55,Eye=Colors.Gold};
