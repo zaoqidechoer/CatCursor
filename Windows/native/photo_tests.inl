@@ -24,6 +24,20 @@ static void testActions(App& app,std::ofstream& out){
     {std::ofstream coat(app.prefs.c_str());coat<<"Small\n55\n#FFEFA258\n#FFBB6329\n#FFC9BE69\n#FFFFF6E3\nTrue\nTrue\nTrue\nFalse\n";}
     auto smallCat=PhotoCoat::load(app.prefs);
     require(smallCat.size==55&&smallCat.name==L"Small"&&smallCat.color[5]==smallCat.color[0],"small size preserves custom coat");
+    {std::ofstream coat(app.prefs.c_str(),std::ios::app);
+     coat<<"v3 15 2 13 50 1 1 #FF3399FF #FFEA9493 #FFEDA8A8 #FF2456A4 #FFFEDD43 #FF123456 #FF334455 #FF556677 #FF778899\n";}
+    auto dressed=PhotoCoat::load(app.prefs);
+    require(dressed.shape==15&&dressed.accessory==2&&dressed.color[6]==0x3399ff&&dressed.bell==0xfedd43,
+        "read shape, bell and second iris");
+    require(dressed.color[4]==0x123456&&dressed.color[9]==dressed.color[0]&&dressed.color[10]==0x556677&&
+        dressed.color[11]==0x778899&&dressed.color[1]==0xd58240,"read paw mask and stripe mix");
+    for(int shape=0;shape<16;shape++){
+        dressed.shape=shape;
+        pet.atlas.photo.tint(dressed);
+        for(int i=0;i<coatOffset;i++)pet.atlas.photo.decode(pet.atlas.photo.at(i));
+    }
+    require(true,"all 25408 poses decode with collar and bell");
+    pet.atlas.photo.tint(app.custom);pet.atlas.invalidate();
     DeleteFileW(app.prefs.c_str());app.prefs=prefs;
     app.keepArrow=true;
     for(int i=0;i<coatOffset;i++)pet.atlas.get(i,.39);

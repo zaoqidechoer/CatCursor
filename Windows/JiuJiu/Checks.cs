@@ -53,6 +53,37 @@ static class Checks {
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         task.GetAwaiter().GetResult();
     }
+    static void Variants(Atlas atlas){
+        var scene=new DrawingVisual();
+        var shapes=new System.Collections.Generic.HashSet<string>();
+        using(var dc=scene.RenderOpen()){
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(240,244,252)),null,new Rect(0,0,960,520));
+            for(int i=0;i<16;i++){
+                var cat=new Coat{Shape=i,Odd=true,Accessory=2};
+                atlas.Reset(cat);
+                if(atlas.Count!=1588||!atlas.Validate())throw new Exception("bad shape "+i);
+                using(var hash=System.Security.Cryptography.SHA256.Create())
+                    shapes.Add(Convert.ToBase64String(hash.ComputeHash(Frame(atlas))));
+                if(i%4==1||i%4==2)continue;
+                int j=i/2;
+                // Preview several palettes without changing the user's library.
+                var examples=new[]{
+                    new Coat(),
+                    new Coat{Fur=Coat.Rgb(164,183,205),Stripe=Coat.Rgb(86,102,132),Eye=Colors.PaleGreen,Accessory=2,Odd=true},
+                    new Coat{Fur=Coat.Rgb(49,53,66),Stripes=false,Eye=Colors.Gold,Collar=Colors.Coral,Accessory=2},
+                    new Coat{Fur=Colors.FloralWhite,Stripes=false,Odd=true,Accessory=1,Collar=Colors.MediumPurple},
+                    new Coat{Fur=Coat.Rgb(151,90,63),Stripe=Coat.Rgb(89,52,37),Eye=Colors.YellowGreen,Blaze=false},
+                    new Coat{Accessory=2,Collar=Colors.Crimson,Socks=false,Bib=false,Eye=Colors.MediumSeaGreen},
+                    new Coat{Fur=Coat.Rgb(218,206,190),Stripe=Coat.Rgb(139,108,87),Eye=Colors.DeepSkyBlue,Accessory=1},
+                    new Coat{Fur=Coat.Rgb(74,78,93),Stripe=Coat.Rgb(43,39,45),Eye=Colors.Gold,Accessory=2,Collar=Colors.Teal}};
+                examples[j].Shape=i;atlas.Reset(examples[j]);
+                Point p;var b=atlas.Draw("sit",0,0,out p);
+                dc.DrawImage(b,new Rect(240*(j%4)+95+p.X,260*(j/4)+208+p.Y,b.PixelWidth,b.PixelHeight));
+            }
+        }
+        Check(shapes.Count==16,"16 unique silhouettes with all 25408 poses");
+        Save(scene,"variants",960,520);
+    }
     public static int Run(string[] args) {
         using(report=new StreamWriter("tests.txt")){
             try{
@@ -76,6 +107,7 @@ static class Checks {
                     a.Reset(c);
                     Check(!Frame(a).SequenceEqual(baseline),"independent "+field);
                 }
+                Variants(a);
                 var path=Path.GetTempFileName();
                 try{
                     var c=new Coat{Name="测试",Socks=false,Size=55,Eye=Colors.Gold};
@@ -102,6 +134,38 @@ static class Checks {
                 Check(arrow.IsVisible&&!laser.IsVisible,"preview system cursor");
                 Check(studio.Find<TextBlock>("TitleText").Text=="自定义","customization opens first");
                 Save(root,"editor",width,height);
+                Click(studio,"Preset1");
+                Check(studio.Cat.Fur.B>studio.Cat.Fur.R&&studio.Cat.Stripes,"silver preset");
+                Click(studio,"Part1");
+                byte[] matching=Frame(a);
+                studio.SetColor(4,Colors.SkyBlue);
+                Check(studio.Cat.Odd&&!Frame(a).SequenceEqual(matching),"right iris visible independently");
+                studio.SetColor(5,Colors.Pink);studio.SetColor(6,Colors.LightPink);
+                studio.Editor.UpdateLayout();Save(root,"face",width,height);
+                Click(studio,"Part2");studio.SetColor(7,Colors.Snow);studio.SetColor(8,Colors.SandyBrown);
+                Check(studio.Cat.Split&&studio.Cat.Paws[0]!=studio.Cat.Paws[1],"asymmetric front socks");
+                studio.Editor.UpdateLayout();Save(root,"paws",width,height);
+                Click(studio,"Part3");
+                var plain=Frame(a);
+                Click(studio,"Wear1");var band=Frame(a);
+                Click(studio,"Wear2");var bell=Frame(a);
+                Check(!plain.SequenceEqual(band)&&!band.SequenceEqual(bell),"collar and bell have separate pixels");
+                Click(studio,"Wear0");Check(plain.SequenceEqual(Frame(a)),"removing collar restores coat");
+                Click(studio,"Wear2");studio.Editor.UpdateLayout();Save(root,"accessories",width,height);
+                Click(studio,"Part4");Click(studio,"Shape01");Click(studio,"Shape11");
+                Check(studio.Cat.Shape==3,"round fluffy build");
+                studio.Editor.UpdateLayout();Save(root,"shape",width,height);
+                var clone=studio.Cat.Copy();clone.Paws[2]=Colors.HotPink;
+                Check(clone.Paws[2]!=studio.Cat.Paws[2],"copy does not share paw colors");
+                var restored=Coat.Parse(studio.Cat.Lines());
+                Check(restored.Lines().SequenceEqual(studio.Cat.Lines()),"new features round trip");
+                Click(studio,"Shape21");Click(studio,"Shape31");
+                Check(studio.Cat.Shape==15,"all four body controls combine");
+                studio.Editor.UpdateLayout();Save(root,"bobtail",width,height);
+                var legacy=Coat.Parse(studio.Cat.Lines().Take(10).ToArray());
+                Check(legacy.Accessory==0&&!legacy.Odd&&legacy.Shape==0&&legacy.PawMask==15,"read legacy cat");
+                Click(studio,"Part0");Click(studio,"Reset");
+                Check(studio.Cat.Shape==0&&!studio.Cat.Odd&&!studio.Cat.Split&&studio.Cat.Accessory==0,"reset all details");
                 int recolors=a.Recolors;
                 var size=studio.Find<Slider>("Scale");
                 var nickname=studio.Find<TextBox>("Nickname");
@@ -186,6 +250,9 @@ static class Checks {
                 try{new CatBook(Path.GetDirectoryName(book.Profile));}
                 catch(InvalidDataException){rejected=true;}
                 Check(rejected&&File.ReadAllText(book.Profile)==original,"invalid library does not replace active cat");
+                File.WriteAllLines(book.Library,new[]{"Cats 1","1"}.Concat(new Coat{Name="旧猫"}.Lines().Take(10)));
+                book=new CatBook(Path.GetDirectoryName(studio.Profile));
+                Check(book.Entries[0].Cat.Name=="旧猫"&&book.Entries[1].Cat.Name=="团子","legacy library preserves active position");
                 File.Delete(book.Library);
                 File.Delete(prefs);
                 File.Delete(studio.Profile);

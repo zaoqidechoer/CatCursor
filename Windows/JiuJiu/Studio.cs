@@ -13,7 +13,7 @@ using System.Windows.Threading;
 using System.Diagnostics;
 using Forms=System.Windows.Forms;
 
-sealed class Studio {
+sealed partial class Studio {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern IntPtr FindWindow(string className,string title);
     [DllImport("user32.dll")]
@@ -42,8 +42,7 @@ sealed class Studio {
     int action;
     bool previewPaused;
     readonly string[] parts={"Stripes","Bib","Socks","Blaze"};
-    readonly string[] labels={"毛色","条纹","眼睛","白毛"};
-    readonly Button[] swatches=new Button[4];
+
     int selected;
     public T Find<T>(string name) where T:FrameworkElement {return (T)Editor.FindName(name);}
     static SolidColorBrush Brush(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));}
@@ -85,16 +84,7 @@ sealed class Studio {
             int index=i;
             Find<Button>(commands[i]).Click+=delegate{Play(index);};
         }
-        for(int i=0;i<4;i++){
-            int index=i;
-            Find<CheckBox>(parts[i]).Click+=delegate{Changed();};
-            var b=new Button{Margin=new Thickness(0,0,6,0),Padding=new Thickness(2),FontSize=13,
-                ToolTip="左键从照片取色，右键打开调色板"};
-            b.Click+=delegate{selected=index;UpdatePalette();if(Photo==null)Choose(index);
-                else Hint("点照片提取"+labels[index]+"，或右键色块自由调色。");};
-            b.MouseRightButtonUp+=delegate{Choose(index);};
-            swatches[i]=b;Find<Panel>("Palette").Children.Add(b);
-        }
+        WireOptions();
         Find<Slider>("Scale").ValueChanged+=delegate{Changed();};
         Find<TextBox>("Nickname").TextChanged+=delegate{Changed();};
         Find<Button>("Browse").Click+=delegate{Browse();};
@@ -102,6 +92,7 @@ sealed class Studio {
             if(loading)return;
             if(Photo==null){Browse();return;}
             var img=Find<Image>("Picture");
+            if(part==4){Hint("请先在花色、五官、四爪或装扮里选择一个色块。");return;}
             var p=e.GetPosition(img);
             double u=p.X/img.ActualWidth,v=p.Y/img.ActualHeight;
             if(u>=0&&v>=0&&u<=1&&v<=1)SetColor(selected,Photo.Sample(u,v));
@@ -153,7 +144,7 @@ sealed class Studio {
             list.Children.Add(row);
         }
         Find<Button>("Remove").IsEnabled=Book.Entries.Count>1;
-        Navigate(1);Refresh();Play(action);
+        Navigate(1);Refresh();ShowPart(part);Play(action);
         Editor.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>activeRow.BringIntoView()));
     }
     public void LoadPreferences(string[] lines){
@@ -208,7 +199,7 @@ sealed class Studio {
     }
     void Busy(bool value){
         loading=value;
-        foreach(string n in new[]{"Apply","SaveOnly","Palette","Stripes","Socks","Bib","Blaze"})
+        foreach(string n in new[]{"Apply","SaveOnly","Options"})
             Find<FrameworkElement>(n).IsEnabled=!value;
         Find<Button>("Browse").Content=value?"正在取色…":Photo==null?"选择照片":"更换照片";
     }
@@ -224,7 +215,7 @@ sealed class Studio {
             var next=await Task.Run(()=>{var photo=Photo.Load(path);photo.Estimate(coat);return photo;});
             if(request!=photoRequest||closed)return;
             coat.Name=Cat.Name;coat.Size=Cat.Size;
-            Book.Current.Cat=coat;Photo=next;selected=0;Refresh();
+            Book.Current.Cat=coat;Photo=next;selected=0;Refresh();ShowPart(0);
         }catch(Exception) {
             if(request==photoRequest&&!closed)Hint("无法取色，请换一张清晰的 JPG、PNG 或 BMP 照片。");
         }finally{if(request==photoRequest&&!closed)Busy(false);}
@@ -234,29 +225,6 @@ sealed class Studio {
         using(var d=new Forms.ColorDialog{FullOpen=true,Color=System.Drawing.Color.FromArgb(p.R,p.G,p.B)})
             if(d.ShowDialog()==Forms.DialogResult.OK)SetColor(i,Color.FromRgb(d.Color.R,d.Color.G,d.Color.B));
     }
-    Color[] ColorsForEditor(){return new[]{Cat.Fur,Cat.Stripe,Cat.Eye,Cat.White};}
-    void SetColor(int i,Color c) {
-        if(i==0)Cat.Fur=c;
-        if(i==1){Cat.Stripe=c;Cat.Stripes=true;Find<CheckBox>("Stripes").IsChecked=true;}
-        if(i==2)Cat.Eye=c;
-        if(i==3)Cat.White=c;
-        UpdatePalette();UpdateCat();
-        Hint("已更新"+labels[i]+"。点色块再点照片，可继续取色。");
-    }
-    void UpdatePalette() {
-        var colors=ColorsForEditor();
-        for(int j=0;j<4;j++) {
-            var panel=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
-            panel.Children.Add(new Border{Width=24,Height=24,CornerRadius=new CornerRadius(12),
-                Background=new SolidColorBrush(colors[j]),BorderThickness=new Thickness(1),BorderBrush=Brush("#20000000")});
-            panel.Children.Add(new TextBlock{Text=labels[j],Margin=new Thickness(0,3,0,0),HorizontalAlignment=HorizontalAlignment.Center});
-            swatches[j].Content=panel;
-            bool picking=j==selected&&Photo!=null;
-            swatches[j].BorderBrush=Brush(picking?"#007AFF":"#E4E6EB");
-            swatches[j].Background=Brush(picking?"#EEF6FF":"#FAFBFD");
-            swatches[j].ToolTip=colors[j].ToString().Remove(1,2)+"  ·  "+(Photo==null?"点击调色":"左键取色，右键调色");
-        }
-    }
     void Refresh() {
         refreshing=true;
         Find<TextBox>("Nickname").Text=Cat.Name;Find<Slider>("Scale").Value=PresetSize?presetSize:Cat.Size;
@@ -265,7 +233,7 @@ sealed class Studio {
         Find<FrameworkElement>("Empty").Visibility=Photo==null?Visibility.Visible:Visibility.Hidden;
         Find<Image>("Picture").Source=Photo==null?null:Photo.Image;
         Hint(Photo==null?"点击色块自由调色，或导入照片提取颜色。":"已在本机估算花色。选色块后点击照片取色，右键色块可调色。");
-        UpdatePalette();refreshing=false;Changed();UpdateCat();
+        refreshing=false;SyncOptions();Changed();UpdateCat();
     }
     void Changed() {
         if(refreshing)return;
@@ -288,6 +256,7 @@ sealed class Studio {
     }
     void UpdateCat(){
         Atlas.Reset(Cat);
+        bounds=Atlas.Bounds(preview);lastScale=0;
         Point p;
         Book.Current.Icon=Atlas.Draw("sit",0,0,out p);
         activeIcon.Source=Find<Image>("Avatar").Source=Book.Current.Icon;

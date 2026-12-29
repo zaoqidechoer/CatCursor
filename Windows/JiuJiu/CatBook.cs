@@ -25,11 +25,12 @@ sealed class CatBook {
         int active=0;
         if(File.Exists(Library)){
             string[] rows=File.ReadAllLines(Library);
-            if(rows.Length<2||rows[0]!="Cats 1"||(rows.Length-2)%10!=0||
-                !Int32.TryParse(rows[1],out active)||active<0||active>(rows.Length-2)/10)
+            int width=rows.Length>0&&rows[0]=="Cats 2"?11:10;
+            if(rows.Length<2||(width==10&&rows[0]!="Cats 1")||(rows.Length-2)%width!=0||
+                !Int32.TryParse(rows[1],out active)||active<0||active>(rows.Length-2)/width)
                 throw new InvalidDataException("Invalid cat list");
-            for(int i=2;i<rows.Length;i+=10)
-                Entries.Add(new CatEntry(Coat.Parse(new ArraySegment<string>(rows,i,10).ToArray())));
+            for(int i=2;i<rows.Length;i+=width)
+                Entries.Add(new CatEntry(Coat.Parse(new ArraySegment<string>(rows,i,width).ToArray())));
         }
         Entries.Insert(active,Current);
     }
@@ -53,7 +54,7 @@ sealed class CatBook {
         Current=Entries[Math.Min(i,Entries.Count-1)];
     }
     public void Save(string skin,bool system,int presetSize=100){
-        var rows=new List<string>{"Cats 1",Entries.IndexOf(Current).ToString()};
+        var rows=new List<string>{"Cats 2",Entries.IndexOf(Current).ToString()};
         foreach(var entry in Entries)if(entry!=Current)rows.AddRange(entry.Cat.Lines());
         string[] paths={Library,Profile,Preferences};
         string[][] data={rows.ToArray(),Current.Cat.Lines(),new[]{skin,(skin=="photo"?Current.Cat.Size:presetSize).ToString(),system?"system":"laser"}};

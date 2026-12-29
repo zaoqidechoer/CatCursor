@@ -224,17 +224,98 @@
          <TextBox x:Name="Nickname" BorderThickness="0" MaxLength="12" VerticalContentAlignment="Center" AutomationProperties.Name="猫咪名字"/>
         </Border>
        </Grid>
-       <Border Height="1" Background="#ECECF1" Margin="0,14,0,12"/>
-       <TextBlock Text="毛色与眼睛" FontWeight="SemiBold"/>
-       <UniformGrid x:Name="Palette" Rows="1" Height="62" Margin="0,9,-6,0"/>
-       <Border Height="1" Background="#ECECF1" Margin="0,15,0,12"/>
-       <TextBlock Text="花纹" FontWeight="SemiBold"/>
-       <UniformGrid Rows="1" Margin="0,10,0,0">
-      <CheckBox x:Name="Stripes" Content="虎斑条纹" Cursor="Hand" VerticalContentAlignment="Center"/>
-      <CheckBox x:Name="Bib" Content="白围脖" Cursor="Hand" VerticalContentAlignment="Center"/>
-      <CheckBox x:Name="Socks" Content="白爪" Cursor="Hand" VerticalContentAlignment="Center"/>
-      <CheckBox x:Name="Blaze" Content="白鼻梁" Cursor="Hand" VerticalContentAlignment="Center"/>
-       </UniformGrid>
+       <StackPanel x:Name="Options" Margin="0,12,0,0">
+        <Border CornerRadius="9" Background="#EDEFF4" Padding="3" >
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Part0" Content="花色" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Part1" Content="五官" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Part2" Content="四爪" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Part3" Content="装扮" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Part4" Content="体型" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+        <Grid Margin="0,11,0,0">
+         <StackPanel x:Name="Pane0">
+          <UniformGrid x:Name="Presets" Rows="1" Height="32" Margin="0,0,-6,8"/>
+          <UniformGrid x:Name="Paint0" Rows="1" Height="49" Margin="0,0,-6,0"/>
+          <DockPanel Height="34" Margin="0,8,0,0">
+           <CheckBox x:Name="Stripes" Content="虎斑" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+            <CheckBox x:Name="Bib" Content="白围脖" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+            <Border Width="15"/>
+            <CheckBox x:Name="Blaze" Content="白鼻梁" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           </StackPanel>
+           <Slider x:Name="Strength" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" TickFrequency="1" Margin="10,0,20,0" VerticalAlignment="Center" AutomationProperties.Name="条纹深浅"/>
+          </DockPanel>
+         </StackPanel>
+         <StackPanel x:Name="Pane1">
+          <DockPanel Height="30" Margin="0,0,0,9">
+           <CheckBox x:Name="Odd" Content="左右眼不同色" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           <TextBlock Text="左右以猫咪自身为准" Style="{StaticResource Secondary}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </DockPanel>
+          <UniformGrid x:Name="Paint1" Rows="1" Height="68" Margin="0,0,-6,0"/>
+         </StackPanel>
+         <StackPanel x:Name="Pane2">
+          <UniformGrid Rows="1" Height="26" Margin="0,0,0,6"><CheckBox x:Name="Socks" Content="爪尖花色" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/><CheckBox x:Name="Split" Content="每只爪子单独调色" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/></UniformGrid>
+          <UniformGrid x:Name="Paint2" Rows="1" Height="57" Margin="0,0,-6,0"/>
+          <UniformGrid Rows="1" Height="29" Margin="0,5,0,0">
+           <CheckBox x:Name="Paw0" Content="左前" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           <CheckBox x:Name="Paw1" Content="右前" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           <CheckBox x:Name="Paw2" Content="左后" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+           <CheckBox x:Name="Paw3" Content="右后" VerticalAlignment="Center" Cursor="Hand" FontSize="13"/>
+          </UniformGrid>
+         </StackPanel>
+         <StackPanel x:Name="Pane3">
+          <Border CornerRadius="9" Background="#EDEFF4" Padding="3" >
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Wear0" Content="无饰品" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Wear1" Content="项圈" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Wear2" Content="项圈与铃铛" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+          <Border Height="12"/>
+          <UniformGrid x:Name="Paint3" Rows="1" Height="63" Margin="0,0,-6,0"/>
+         </StackPanel>
+         <UniformGrid x:Name="Pane4" Columns="2" Rows="2" Margin="0,-3,-16,0" Height="142">
+          <DockPanel Margin="0,0,16,5">
+           <TextBlock Text="身形" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"/>
+           <Border CornerRadius="9" Background="#EDEFF4" Padding="3" VerticalAlignment="Center">
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Shape00" Content="标准" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Shape01" Content="圆润" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+          </DockPanel>
+          <DockPanel Margin="0,0,16,5">
+           <TextBlock Text="毛长" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"/>
+           <Border CornerRadius="9" Background="#EDEFF4" Padding="3" VerticalAlignment="Center">
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Shape10" Content="短毛" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Shape11" Content="蓬松" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+          </DockPanel>
+          <DockPanel Margin="0,0,16,5">
+           <TextBlock Text="耳朵" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"/>
+           <Border CornerRadius="9" Background="#EDEFF4" Padding="3" VerticalAlignment="Center">
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Shape20" Content="尖耳" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Shape21" Content="圆耳" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+          </DockPanel>
+          <DockPanel Margin="0,0,16,5">
+           <TextBlock Text="尾巴" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"/>
+           <Border CornerRadius="9" Background="#EDEFF4" Padding="3" VerticalAlignment="Center">
+         <UniformGrid Rows="1" Height="29">
+          <Button x:Name="Shape30" Content="长尾" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+          <Button x:Name="Shape31" Content="短尾" BorderBrush="Transparent" Background="Transparent" Padding="0" FontSize="13"/>
+         </UniformGrid>
+        </Border>
+          </DockPanel>
+         </UniformGrid>
+        </Grid>
+       </StackPanel>
       </StackPanel>
      </Grid>
     </Border>
