@@ -1,167 +1,107 @@
-<p align="center"><img src="Assets/AppIcon.png" width="136" alt="黑猫伸爪推着一团金色毛线"></p>
-<h1 align="center">猫猫光标</h1>
+<p align="center"><img src="Assets/AppIcon.png" width="136" alt="猫猫光标图标"></p>
+<h1 align="center">猫猫光标 · Windows 自定义猫咪版（CatCursor）</h1>
+
+<p align="center">一只追着鼠标跑、还能照着你家主子照片捏花色的小猫，住在 Windows 系统托盘或 macOS 菜单栏。</p>
+<p align="center"><a href="#windows-下载与使用">下载与使用</a> · <a href="#windows-自定义猫咪亮点与截图预览">功能预览</a> · <a href="#从源码构建与验证">从源码构建</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="LICENSE">MIT 许可</a></p>
 
 > **隐私声明**
 >
-> 猫猫光标是一款本地光标动画工具，不提供远程控制功能，也不会让他人通过它访问你的电脑。应用在本机处理鼠标位置、点击和滚动信息，用来显示动画和标记点击位置。macOS 版还会读取默认输出设备的音量和静音状态以触发互动，无需麦克风权限，不录音。应用不会将鼠标轨迹保存到磁盘或上传。
+> 猫猫光标是一款完全离线运行的本地桌面光标动画工具，不提供任何远程控制功能，也不会保存或上传鼠标轨迹。
+> Windows 自定义猫咪版在导入照片取色时，仅在**本机内存**中读取像素估算颜色，**不保存照片、不记录原照片路径、也不上传任何数据**。本地仅在 `%LOCALAPPDATA%\CatCursor.JiuJiu` 中保存你的猫咪外观配色与桌面偏好。
 
-<p align="center">一只追着鼠标跑的小猫，住在 Windows 系统托盘或 macOS 菜单栏。</p>
-<p align="center"><a href="https://github.com/SpaceX-Vision/CatCursor/releases/latest">下载最新版</a> · <a href="#从源码构建">从源码构建</a> · <a href="LICENSE">MIT 许可</a></p>
+移动鼠标，小猫会追着你的指针走，离得远了就跑起来；停一会儿，它会坐下、趴下，最后蜷起来睡着。你可以直接拖入自家猫咪的照片自动取色，或者像捏脸一样自由搭配毛色、异瞳、四爪、项圈铃铛和 16 种体型。
 
-移动鼠标，小猫会追着红点走，离得远了就跑起来。停一会儿，它会坐下、趴下，最后睡着。**红点中心就是点击位置**，不用等小猫追上来。
+## Windows 自定义猫咪亮点与截图预览
 
-## 关注我的抖音
+<p align="center">
+  <img src="Assets/screenshots/editor.png" width="760" alt="自定义猫咪工作区：照片取色、多猫切换与实时动作预览">
+</p>
 
-<a href="Assets/douyin.jpg"><img src="Assets/douyin.jpg" width="180" alt="抖音二维码，扫码关注 @F-16C Viper"></a>
+- **多猫管理与独立配置**：左侧「我的猫咪」支持新建、复制、重命名与切换多只猫咪，每只猫拥有独立的大小、花色和装扮。
+- **本地照片取色 + 分区自由调色**：拖入 JPG / PNG / BMP 照片即可自动估算毛色、虎斑、白围脖与白鼻梁；也可以点击色块后在照片上精准取色，或右键色块自由调色。
+- **细致部位搭配**：支持独立调整毛色、虎斑深浅、白围脖、白鼻梁、鼻子、耳内、左右眼异瞳、四只爪子独立开关与单独调色，以及无饰品 / 项圈 / 项圈与铃铛。
+- **16 种动态体型轮廓**：可自由组合「标准 / 圆润」「短毛 / 蓬松」「尖耳 / 圆耳」「长尾 / 短尾」，一共 16 种轮廓，全部 1,588 个动作姿势均已对齐 3D 遮挡与比例。
+- **保留系统箭头或经典红点**：在托盘快捷面板或设置页中一键切换「保留系统箭头」与「激光红点」，系统箭头模式下保留 Windows 原生选字、手形等指针形状。
 
-用抖音扫码关注 **@F-16C Viper**，也可以直接搜索抖音号 `Space_Shuttle`。
+<p align="center">
+  <img src="Assets/screenshots/variants.png" width="460" alt="多种花色、异瞳、项圈与体型搭配效果">
+  <img src="Assets/screenshots/preview.png" width="380" alt="站立、行走、坐下、拍爪、奔跑与睡觉动作">
+</p>
 
-## 小黑盒讨论帖
+<p align="center">
+  <img src="Assets/screenshots/shape.png" width="520" alt="16 种体型轮廓自由搭配">
+  <img src="Assets/screenshots/tray.png" width="220" alt="Win32 托盘快捷面板">
+</p>
 
-**[欢迎大家来小黑盒讨论帖交流使用心得 →](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=9e2c7311d09b&new_post_share_style_v2=1)**
+## 轻量架构与性能表现
 
-你更喜欢黑猫还是橘猫？来晒晒你的桌面，也欢迎留言告诉我，你还想看到小猫做什么动作。
+- **原生零额外依赖**：桌面端采用 C++ / Win32（`JiuJiu.exe`），自定义编辑器采用 Windows 10/11 自带的 .NET Framework 4.8 WPF（`JiuJiu.Settings.exe`），无需安装 WebView2 或额外运行库。
+- **压缩矢量轮廓（`CAT4`）**：将 16 种体型 × 1,588 姿势、2 只内置猫咪与 32 帧毛线球打包为矢量路径，利用 Windows 自带的 `cabinet.dll`（XPRESS_HUFF）压缩内嵌并按需绘制缓存；双 EXE 合计约 **17.2 MiB**（发布压缩包约 **16.8 MiB**），相比早期逐帧位图方案体积缩减超过 96%。
+- **高帧率与低功耗**：移动和互动上限 **60 FPS**（10 秒合成基准实测 **58.4–58.8 FPS**，可通过 `.\Windows\JiuJiu\test.ps1` 复现），坐卧与睡觉自动降至 **10 FPS**，暂停后完全停止绘制。
 
-## Windows v1.2.0 性能大幅提升
+## Windows 下载与使用
 
-Windows 版改用 C++ 和 Win32，只更新小猫和毛线球所在的两个小窗口。与 v1.1.0 相比，同机连续移动测试中，**私有提交内存减少约 98%，CPU 占用降低约 96%**。运行时无需 WebView2 或 .NET。
+1. 前往本仓库 [Releases](https://github.com/zaoqidechoer/CatCursor/releases/latest) 页面下载 `JiuJiu-Windows-x64.zip`（适用于 Windows 10 2004 及以上或 Windows 11 x64）。
+2. 解压后确保 `JiuJiu.exe` 与 `JiuJiu.Settings.exe` 位于**同一文件夹**，双击 `JiuJiu.exe` 启动。
+3. 右键任务栏通知区域的猫咪图标即可打开快捷面板：切换自定义猫咪 / 内置黑猫 / 内置橘猫、调整小/中/大三档尺寸、开关「保留系统箭头」、打开「自定义与设置…」，或双击托盘图标暂停/继续。
+4. 详细操作、快捷键与旧存档备份说明见 [Windows/JiuJiu/README.md](Windows/JiuJiu/README.md)。
 
-| 同一条模拟鼠标路径 | v1.1.0 | v1.2.0 |
-| --- | ---: | ---: |
-| 私有提交内存 | 543.1 MiB | 9.4 MiB |
-| 工作集之和 | 606.1 MiB | 29.6 MiB |
-| CPU 占用（一个逻辑核心为 100%） | 77.8% | 3.1% |
-| 进程数（含指针恢复进程） | 8 | 2 |
-
-移动和互动最高 **60 FPS**，睡眠时降到 10 FPS，暂停后停止绘制。小猫保留追逐、拍爪、翻滚和推毛线球等动作。新版使用原模型预绘的多方向动画，转身和动作衔接与 Mac 版略有不同。
-
-<details>
-<summary>测试方法和 GPU 说明</summary>
-
-在同一台 Windows x64 电脑上，两个版本分别注入相同的连续移动坐标，保留各自的刷新机制。启动约 6 秒后，对整个进程树每 0.5 秒采样一次，共 12 次。工作集之和可能重复计算共享页。结果为单机短测，实际占用随硬件、显示缩放和动作变化。
-
-旧版进程树的 GPU 引擎忙碌时间合计约占采样时长的 20.1%。新版未检测到对应的进程 GPU 引擎计数器。该指标不含桌面窗口管理器，不能据此判断整卡利用率或声称 GPU 占用为零。
-
-</details>
-
-## 下载和安装
-
-| 系统 | 下载 | 运行要求 |
-| --- | --- | --- |
-| Windows | [CatCursor-Windows-x64.zip](https://github.com/SpaceX-Vision/CatCursor/releases/latest/download/CatCursor-Windows-x64.zip) | Windows 10 2004 或更新版本、Windows 11，x64 |
-| macOS | [CatCursor-macOS-arm64.zip](https://github.com/SpaceX-Vision/CatCursor/releases/latest/download/CatCursor-macOS-arm64.zip) | Apple 芯片，macOS 14 或更新版本 |
-
-### Windows
-
-1. **如果之前下载过 v1.2.0 附带的旧 Windows 包，请重新下载。** 退出旧版，解压后双击 `CatCursor.exe`。在文件属性的「详细信息」中可核对产品版本为 1.2.0。
-2. 右键单击任务栏通知区域的猫咪图标，选择黑猫、橘猫或小、中、大三档尺寸。找不到图标时，展开隐藏的托盘图标。
-3. 双击托盘图标即可暂停或继续。要关闭程序，右键选择「退出」。
-
-应用未进行代码签名。若 Windows 显示安全提示，请确认下载来源，并用 PowerShell 在下载目录运行 `Get-FileHash .\CatCursor-Windows-x64.zip`，与发布页的 SHA-256 核对。
-
-**恢复系统指针**　程序会临时替换当前会话中的常用系统指针，拖动时隐藏红点。暂停或退出会重新加载当前指针方案。任务管理器里的第二个 CatCursor 进程负责在主程序意外退出时恢复指针。如果两个进程同时被终止，按 Win + R，输入 `main.cpl`，在「指针」选项卡重新应用原方案。也可以在程序所在目录打开 PowerShell，运行以下命令。
-
-```powershell
-.\CatCursor.exe --restore
-```
-
-### macOS
-
-1. 在 [Releases](https://github.com/SpaceX-Vision/CatCursor/releases/latest) 下载 `CatCursor-macOS-arm64.zip`。预编译版适用于运行 macOS 14 或更新版本的 Apple 芯片 Mac。
-2. 解压后把「猫猫光标.app」拖到「应用程序」，双击打开。
-3. 点击菜单栏猫咪图标切换动物，或打开「设置…」选择大小、调整动物不透明度（10% 到 100%）。红点和毛线球不受透明度影响。
-4. 默认使用「激光红点」。需要保留选字、缩放等系统指针形状时，可以选择「系统指针」或「系统指针和红点」。旧版勾选了「始终保留系统指针」的用户会沿用双指针显示。
-5. 默认动画上限为 120 帧，勾选「低占用模式」后上限为 60 帧。动物睡着后两种模式均降至 10 帧，移动鼠标立即恢复当前模式的帧率上限。
-6. 「登录时启动」默认关闭，开启时 macOS 可能提示你在系统设置中批准。应用没有 Dock 图标，隐藏菜单栏图标后，再次打开「猫猫光标.app」即可调出设置，恢复图标、暂停或退出。
-
-发布包使用临时签名，未经 Apple 公证。若 macOS 阻止打开，请先核对发布页的 SHA-256，或从源码构建。可在终端运行 `shasum -a 256`，在命令后加空格并拖入压缩包，再按回车。
-
-#### 与 UU 远程等软件的兼容性
-
-旧版猫猫光标会持续隐藏 macOS 系统指针。这种做法可能与远程桌面软件的指针同步发生冲突，导致你从另一台设备通过 UU 远程操作 Mac 时，**能点击，却无法移动光标**。
-
-从 v1.2.0 起，猫猫光标会在本机判断鼠标事件来自哪个应用，并检查 UU 远程是否显示了全屏控制窗口。检测到远程操作时，猫猫光标会停止隐藏系统箭头，猫咪和红点仍会跟随鼠标。这个判断不需要读取屏幕画面。
-
-仅在后台运行 UU 远程不会触发兼容模式。远程操作结束后，移动 Mac 的鼠标或使用触控板即可恢复自动隐藏。如果你使用的远程桌面软件未被识别，可在「设置」中选择「系统指针」或「系统指针和红点」。
+> **校验与安全提示**
+>
+> 本地/开源构建未进行商业代码签名。若 Windows 显示安全提示，可在下载目录用 PowerShell 核对发布页提供的 SHA-256：
+> ```powershell
+> Get-FileHash .\JiuJiu-Windows-x64.zip -Algorithm SHA256
+> ```
+> **恢复系统指针**：在红点模式下，程序会临时替换当前会话的常用系统指针并在暂停或退出时自动恢复。如果两个进程同时被强行终止，可打开 `Win + R` 输入 `main.cpl` 重新应用原指针方案，或在程序目录运行：
+> ```powershell
+> .\JiuJiu.exe --restore
+> ```
 
 ## 和小猫互动
 
 | 操作 | 效果 |
 | --- | --- |
-| 单击左键、右键或中键 | 小猫用对应的爪子拍一下 |
-| 按住左键拖动 | 红点暂时隐藏，小猫推起毛线球。松手后红点立即恢复，毛线球滚动淡出 |
-| 滚动或快速来回移动鼠标 | 看看小猫会做什么动作 |
-| 在 Mac 上小幅来回轻摇鼠标 | 动物开心地转圈。大幅快速晃动会触发另一种动作 |
-| 在 Mac 上调高或调低系统输出音量 | 动物做出不同动作并发声。关闭「动物音效」后仍播放动画。部分外接设备不支持系统调音 |
-| 悬停在托盘或菜单栏图标上 | 查看近期动画帧率，Mac 版还显示最长帧间隔 |
+| 移动鼠标 | 小猫追着指针走，距离远时奔跑；停下约 1.1 秒坐下，2.3 秒趴下，4.4 秒睡着 |
+| 单击左键 / 右键 / 中键 | 小猫分别拍出左爪、右爪或双爪 |
+| 按住左键拖动 | 小猫推起毛线球，松手后毛线球按惯性滚动淡出 |
+| 滚动滚轮 / 快速左右晃动 | 触发原地翻滚或晕头转圈 |
+| 双击托盘图标 | 暂停或恢复桌宠陪伴（暂停期间恢复系统指针） |
 
-需要精确选字或调整窗口时，在菜单中暂停并恢复系统指针。选择「恢复猫猫光标」即可继续。退出应用也会恢复系统指针。
+## macOS 原版说明
 
-## 工作方式与隐私
+本仓库同时完整保留了上游 macOS v1.3.0 原生源码（支持猫、狗、金丝熊、灰兔等八种动物、系统音量互动、120/60 帧切换与 UU 远程兼容）。macOS 用户可直接使用上游构建脚本 `zsh build.sh` 构建 `dist/猫猫光标.app`。
 
-Windows 版使用 Win32 和 Windows 图像处理组件（WIC），按需解码动画帧。透明窗口允许鼠标事件穿透。应用只在本地处理鼠标事件，不保存或上传鼠标轨迹，不写入系统指针方案。猫咪颜色和尺寸保存在 `%LOCALAPPDATA%\CatCursor\preferences.txt`。自绘指针、独占全屏应用或安全桌面可能仍显示原指针。
+## 从源码构建与验证
 
-以下说明适用于 macOS 版。
+### Windows 自定义猫咪版
 
-Swift、AppKit 和 Core Graphics 负责界面、指针位置与原生绘制。JavaScriptCore 在本机运行随应用打包的骨骼和动作脚本，启用加固运行时和 JIT 编译，不加载网页或远程脚本。窗口允许鼠标事件穿透，文件拖动、文字选择仍由下方应用处理。应用离线运行，不记录鼠标轨迹到磁盘，不上传数据，不修改系统文件。
+需要安装带有 C++ 桌面开发工具与 Windows SDK 的 Visual Studio 2022、Node.js 与 npm（仅修改编辑器或复用素材时也可使用 `-Quick`）：
 
-红点跟随鼠标事件更新，实际动画帧率随屏幕和系统负载变化。后台隐藏指针使用非公开系统接口，系统升级后可能回退到系统箭头或较低帧率。部分全屏应用可能短暂显示原指针。
+```powershell
+# 完整构建（烘焙 16 种体型矢量动画、打包 JiuJiu.exe 与 JiuJiu.Settings.exe）
+.\Windows\JiuJiu\build.ps1
 
-## 从源码构建
+# 仅修改 C++ 或 WPF 编辑器时快速复用已烘焙素材
+.\Windows\JiuJiu\build.ps1 -Quick
 
-### Windows 构建
+# 运行全套自动化验证（体积检查、编辑器测试、25,408 姿势解码与 60 FPS 基准）
+.\Windows\JiuJiu\test.ps1
+```
 
-安装 Visual Studio 2022（含 C++ 桌面开发工具及 Windows SDK）、Node.js 和 npm，在项目根目录用 PowerShell 运行以下命令。构建脚本会生成 `dist/CatCursor-Windows-x64.zip` 并显示 SHA-256。
+### Windows 原版（黑猫 / 橘猫）
 
 ```powershell
 .\Windows\build.ps1
 ```
 
-退出正在运行的猫猫光标，在可写目录运行以下命令。程序会模拟约 10 秒的移动、拖动和翻滚，将动画帧数、平均帧率和最短调度间隔写入当前目录的 `benchmark.txt`，不会替换系统指针。
-
-```powershell
-Start-Process .\dist\native\CatCursor.exe -ArgumentList '--benchmark' -Wait
-Get-Content .\benchmark.txt
-```
-
-### macOS 构建
-
-安装 Xcode 或包含 Swift 的命令行工具，在项目根目录运行以下命令。
+### macOS 版
 
 ```sh
 zsh build.sh
 open "dist/猫猫光标.app"
 ```
 
-构建脚本使用本机架构，在 `dist/` 中生成应用和压缩包，无需开发者证书。先退出正在运行的猫猫光标，再分别运行以下命令测试指针恢复和模拟拖拽帧率。测试结束后应用会自动退出。
+## 开源许可与致谢
 
-```sh
-"dist/猫猫光标.app/Contents/MacOS/CatCursor" --self-test
-"dist/猫猫光标.app/Contents/MacOS/CatCursor" --benchmark-drag
-```
-
-## 更新日志
-
-### v1.3.0 · macOS 原生绘制与八种动物
-
-- 修复控制中心「编辑控制」隐藏动画窗口时系统指针也可能消失的问题。检测到遮挡后恢复系统箭头，窗口重新可见时再按所选模式显示。感谢 [@2871422184](https://github.com/2871422184) 在 [#4](https://github.com/SpaceX-Vision/CatCursor/pull/4) 中报告问题并提供复现步骤。
-- 改用原生绘制，红点跟随鼠标事件。睡眠时降至 10 帧，移动后恢复当前模式的 120 或 60 帧上限。
-- 新增独立设置窗口、动物透明度、三种指针模式、可选登录启动与菜单栏图标隐藏，调整应用图标留白。感谢 [@SlimeNull](https://github.com/SlimeNull) 在 [#12](https://github.com/SpaceX-Vision/CatCursor/pull/12) 中提出优化和设置建议。
-- 新增棕色小狗、巴哥犬、腊肠犬、金毛、金丝熊和灰兔，支持音量互动、轻摇转圈与独立音效开关。
-- Windows 版保持 v1.2.0。
-
-### v1.2.0 · Windows 原生版性能大幅提升，macOS 改善远程桌面兼容性
-
-- Windows 改用 C++ 和 Win32，动画上限为 60 FPS。同机连续移动测试中，私有提交内存由 543.1 MiB 降至 9.4 MiB。
-
-- 修复旧版隐藏系统指针时与 UU 远程的冲突。远程操作期间保留系统箭头、猫咪和激光红点，已验证移动、单击和拖拽。
-- 新增「始终保留系统指针」，供无法自动识别的远程工具使用。
-- 新增「低占用模式（60 帧）」，减少动画绘制和指针采样，合并重复拖动事件。暂停时停止刷新。
-
-### v1.1.0 · Windows 版
-
-- 新增 Windows x64 托盘版、指针恢复机制和双平台安装说明。
-
-### v1.0.0 · macOS 首发
-
-- 支持黑猫和橘猫、三档大小、红点定位、拖动毛线球和菜单栏暂停。
+- 本项目基于 [`SpaceX-Vision/CatCursor`](https://github.com/SpaceX-Vision/CatCursor)（提交 `f493f46`）进行二次开发与功能扩展。
+- 沿用 **MIT License** 开源，完整条款见 [LICENSE](LICENSE)。
